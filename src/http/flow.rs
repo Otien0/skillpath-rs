@@ -362,7 +362,9 @@ async fn plan_and_save(
     let advice = if current == *gap {
         advice
     } else {
-        advice.redo_with_rules(&request(state, profile, &current, previous))
+        // Another replan may have saved a newer version meanwhile: the rules start from it.
+        let latest = store::paths::latest_in(&mut tx, profile.id).await?;
+        advice.redo_with_rules(&request(state, profile, &current, latest.as_ref()))
     };
     let saved =
         store::paths::save_plan(&mut tx, profile.id, advice.steps, advice.produced_by).await?;

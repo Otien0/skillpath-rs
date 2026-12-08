@@ -294,6 +294,63 @@ async fn a_replan_keeps_claudes_estimates_unless_they_really_change() {
 }
 
 #[tokio::test]
+async fn a_failed_replan_never_overwrites_claudes_steps_with_defaults() {
+    let mock = MockClaude::start([
+        Answer::PlanWith(no_skips),
+        Answer::Status(400, &[]),
+        Answer::Status(400, &[]),
+        Answer::PlanWith(drifted),
+    ])
+    .await;
+    let app = app_with(mock.settings()).await;
+    let v1 = build(&app).await;
+
+    let rebuilt = send(&app, post_json("/api/profiles/1/path", "")).await;
+    assert_eq!(
+        rebuilt.status,
+        StatusCode::OK,
+        "Claude failed and the gap is unchanged: nothing to save"
+    );
+    let report = rebuilt.json();
+    assert_eq!(report["path"]["version"], 1);
+    assert_eq!(report["path"]["steps"], v1["path"]["steps"]);
+
+    let added = send(
+        &app,
+        post_json("/api/profiles/1/gap/skills", r#"{"name": "Docker"}"#),
+    )
+    .await;
+    assert_eq!(added.status, StatusCode::OK, "{}", added.body);
+    let v2 = send(&app, get("/api/profiles/1/path")).await.json();
+    assert_eq!(v2["path"]["version"], 2);
+    assert_eq!(v2["path"]["produced_by"]["kind"], "rules");
+    assert_eq!(names(&v2, "added"), ["Docker"]);
+    assert_eq!(
+        v2["changes"]["re_estimated"],
+        json!([]),
+        "the rules keep Claude's estimates for the steps they know"
+    );
+
+    // Claude is back and only drifts: its own steps stay put; the rules' Docker step is
+    // no anchor, so Claude's estimate replaces it.
+    let rebuilt = send(&app, post_json("/api/profiles/1/path", "")).await;
+    assert_eq!(rebuilt.status, StatusCode::CREATED, "{}", rebuilt.body);
+    let v3 = rebuilt.json();
+    assert_eq!(v3["path"]["produced_by"], json!({"kind": "llm"}));
+    assert_eq!(names(&v3, "re_estimated"), ["Docker"], "{}", v3["changes"]);
+    assert_eq!(mock.hits(), 4);
+    for _ in 0..3 {
+        mock.first();
+    }
+    let asked = asked_steps(&mock.first().body);
+    assert_eq!(asked[0]["previous"], json!({"position": 1, "minutes": 600}));
+    assert!(
+        asked[3].get("previous").is_none(),
+        "Docker was the rules' step"
+    );
+}
+
+#[tokio::test]
 async fn a_rule_path_is_no_anchor_for_claude() {
     let mock = MockClaude::start([
         Answer::Status(500, &[]),

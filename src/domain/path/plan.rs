@@ -6,7 +6,7 @@ use std::{
     collections::{BinaryHeap, HashMap},
 };
 
-use super::{LearningPath, Minutes, PlannedStep};
+use super::{LearningPath, Minutes, PathStep, PlannedStep};
 use crate::domain::{
     gap::{Gap, GapItem, GapReason},
     profile::{Goal, Level},
@@ -24,7 +24,8 @@ const NARROW_SKILL: u32 = 10 * 60;
 /// The rule-based plan for `gap`: every missing skill once, ancestors before descendants,
 /// otherwise in the order of `previous` (the path it replaces, so an order the developer
 /// chose survives a replan; decision D11), then in gap order (the goal's priority) for
-/// skills new to the path.
+/// skills new to the path. Every estimate and rationale is the rules' own, so this is
+/// also the baseline Claude plans against.
 pub fn rule_plan(
     graph: &SkillGraph,
     goal: &Goal,
@@ -49,6 +50,30 @@ pub fn rule_plan(
             est_minutes: estimate(&item.skill, item.current),
             rationale: rationale(graph, goal, item),
             skip_reason: None,
+        })
+        .collect()
+}
+
+/// The rules' replan of `previous`: [`rule_plan`], except that a step already on
+/// `previous` keeps its estimate, rationale and skip hint. The rules know nothing new
+/// about such a step, so a fallback never overwrites Claude's work with defaults, and an
+/// unchanged gap gives an unchanged path. Only skills new to the path get rule estimates.
+pub fn rule_replan(
+    graph: &SkillGraph,
+    goal: &Goal,
+    gap: &Gap,
+    previous: Option<&LearningPath>,
+) -> Vec<PlannedStep> {
+    let kept: HashMap<SkillId, &PathStep> = previous
+        .into_iter()
+        .flat_map(|path| path.steps.iter())
+        .map(|step| (step.skill.id, step))
+        .collect();
+    rule_plan(graph, goal, gap, previous)
+        .into_iter()
+        .map(|step| {
+            kept.get(&step.skill.id)
+                .map_or(step, |&old| PlannedStep::from(old))
         })
         .collect()
 }
@@ -225,7 +250,7 @@ mod tests {
                 })
                 .collect(),
             Advisor::RULES,
-            &std::collections::HashMap::new(),
+            &HashMap::new(),
         )
         .unwrap();
         assert_eq!(previous.version, Version::FIRST);
@@ -245,6 +270,53 @@ mod tests {
         assert!(
             respects_ancestors(&g, &replan),
             "new steps still follow what groups them"
+        );
+    }
+
+    #[test]
+    fn a_rule_replan_keeps_each_known_steps_estimate_rationale_and_hint() {
+        let g = graph();
+        let p = profile(vec![skill(&g, "PostgreSQL"), skill(&g, "Redis")], vec![]);
+        let gap = analyze(&g, &p, &[]);
+        let claude: Vec<PlannedStep> = rule_plan(&g, &p.goal, &gap, None)
+            .into_iter()
+            .map(|step| PlannedStep {
+                est_minutes: Minutes::try_from(45).unwrap(),
+                rationale: format!("Claude on {}", step.skill.name),
+                skip_reason: Some("Your Go covers it.".to_owned()),
+                ..step
+            })
+            .collect();
+        let previous =
+            LearningPath::next_version(None, claude.clone(), Advisor::Llm, &HashMap::new())
+                .unwrap();
+        assert_eq!(
+            rule_replan(&g, &p.goal, &gap, Some(&previous)),
+            claude,
+            "nothing new, nothing changes"
+        );
+        assert_ne!(
+            rule_plan(&g, &p.goal, &gap, Some(&previous)),
+            claude,
+            "the baseline stays the rules' own"
+        );
+
+        let more = profile(
+            vec![
+                skill(&g, "PostgreSQL"),
+                skill(&g, "Redis"),
+                skill(&g, "Docker"),
+            ],
+            vec![],
+        );
+        let replan = rule_replan(&g, &more.goal, &analyze(&g, &more, &[]), Some(&previous));
+        assert_eq!(replan[..claude.len()], claude[..]);
+        let docker = replan.last().unwrap();
+        assert_eq!(docker.skill.name, "Docker");
+        assert_eq!(
+            docker.est_minutes,
+            estimate(&docker.skill, None),
+            "a new skill gets the rules' estimate"
         );
     }
 

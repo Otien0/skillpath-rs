@@ -178,7 +178,7 @@ The first command should list the commits for that decision. The second should s
   habit (Lally et al., 2010); spaced practice beats cramming (Cepeda et al., 2006).
 - **Agent's role:** the user asked for the drift fix first; the agent researched, designed and mutation-tested both.
 - **Commits:** `208a52d`
-- **Looking back:**
+- **Looking back:** live, a failed replan swapped Claude's estimates for rule defaults; `rule_replan` now keeps them.
 
 ### D11. "Challenge the order": Claude argues for one checked move, and the rules defend the order
 

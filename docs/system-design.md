@@ -119,9 +119,13 @@ one transaction.
 
 ## Extensions (P6; decision D10)
 
-- Steady replans: `AdviceRequest.previous` carries the latest version. When the LLM made it (`anchor()`), the prompt
-  shows each step's previous position and minutes, and after `check_plan` the pure `path::steady` restores any step
-  whose estimate moved by 25% or less with its skip hint unchanged. Rule plans are never anchors, and the rules ignore it.
+- Steady replans: `AdviceRequest.previous` carries the latest version. `anchor()` (pure `path::anchor`) keeps its
+  steps except those the rules wrote (equal to the rules' own estimate and rationale), decided per step because a
+  fallback version can hold both. The prompt shows each anchored step's previous position and minutes, and after
+  `check_plan` the pure `path::steady` restores any anchored step whose estimate moved by 25% or less with its skip
+  hint unchanged. The rules' `rule_replan` keeps the previous order and every step still in the gap, so a fallback
+  never swaps Claude's estimates for defaults; `next_version` saves no fallback whose steps are all the same.
+  Known limit: a kept rule step keeps its rationale, so "Groups A and B" can outlive a removed target B.
   The band applies whatever the reason for the move; a profile can't be edited yet, so the inputs that would justify a
   small re-estimate (a new known skill, a level change) can't change under a step today.
 - Daily practice: sessions are logged against the next `Todo` step on the current UTC day. The clock is read once per

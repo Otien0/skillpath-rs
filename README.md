@@ -195,7 +195,9 @@ the skip hints; the API returns `produced_by` and `skip_reason`.
 **When it fails, you still get a path.** A `PathAdvisor` trait has two implementations, `LlmAdvisor` and the
 deterministic `RuleAdvisor`. `FallbackAdvisor` tries Claude and, on any error, logs it and saves the rule plan tagged
 with the reason, which the badge shows (for example `Rules: Claude timed out`). Its `advise` returns a plan, not a
-`Result`, so an LLM failure can't fail a request. What can go wrong, and what happens:
+`Result`, so an LLM failure can't fail a request. On a replan, the rules keep every step still in the gap as it was
+and estimate only new skills, and a fallback with the same steps saves no version, so a failed rebuild of an
+unchanged gap changes nothing. What can go wrong, and what happens:
 
 | Failure | Retried? | Badge reason |
 |---|---|---|
@@ -209,11 +211,11 @@ with the reason, which the badge shows (for example `Rules: Claude timed out`). 
 | Reply not JSON of the schema | never | `Claude's reply was not the expected JSON` |
 | Plan breaks a rule (see below) | never | `Claude's plan broke a rule: Docker is missing` |
 
-**Steady replans (decision D10).** A replan shows Claude each step's position and minutes in its previous plan (when
-Claude made that plan) and asks it to keep them unless something that bears on the step changed. A pure deadband
+**Steady replans (decision D10).** A replan shows Claude each step's position and minutes in the previous version
+(for the steps Claude wrote) and asks it to keep them unless something that bears on the step changed. A pure deadband
 (`domain::path::steady`) then guarantees it: a step whose new estimate is within 25% of the old one, with its skip hint
 unchanged, keeps its old estimate, rationale and hint. So adding Docker shows "Added: Docker", not four re-estimates;
-a real change (twice the time, a new skip hint) still shows. A rule plan is never an anchor. The band holds even when a
+a real change (twice the time, a new skip hint) still shows. A step the rules wrote is never an anchor. The band holds even when a
 small change was justified; profiles can't be edited yet, so a step's own inputs don't change between replans.
 
 **Challenge the order (decision D11).** The same advisor pair reviews the order on request. Claude gets your path in

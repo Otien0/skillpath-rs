@@ -9,6 +9,30 @@ use std::collections::HashMap;
 use super::{LearningPath, PathStep, PlannedStep};
 use crate::domain::skill::SkillId;
 
+/// The steps of `previous` that a new LLM plan stays close to: all but those the rules
+/// wrote (equal to the rules' own estimate and rationale in `baseline`), whose estimates
+/// every request already carries as its baseline. A version saved by a fallback can hold
+/// both kinds, so this is decided per step. `None` if no step is left.
+pub fn anchor(previous: &LearningPath, baseline: &[PlannedStep]) -> Option<LearningPath> {
+    let by_rules: HashMap<SkillId, &PlannedStep> =
+        baseline.iter().map(|step| (step.skill.id, step)).collect();
+    let steps: Vec<PathStep> = previous
+        .steps
+        .iter()
+        .filter(|step| {
+            !by_rules.get(&step.skill.id).is_some_and(|rule| {
+                rule.est_minutes == step.est_minutes && rule.rationale == step.rationale
+            })
+        })
+        .cloned()
+        .collect();
+    (!steps.is_empty()).then(|| LearningPath {
+        version: previous.version,
+        produced_by: previous.produced_by.clone(),
+        steps,
+    })
+}
+
 /// How far a new estimate may move, in percent of the old one, and still count as noise.
 pub const DEADBAND_PERCENT: u32 = 25;
 
@@ -105,6 +129,25 @@ mod tests {
         );
         let plan = vec![planned(1, 900, "new words", Some("Go transfers"))];
         assert_eq!(steady(plan, &old)[0].est_minutes.get(), 1200);
+    }
+
+    #[test]
+    fn only_steps_the_rules_did_not_write_anchor_a_replan() {
+        let baseline = vec![
+            planned(1, 1200, "rule words", None),
+            planned(2, 600, "rule words", None),
+        ];
+        let mixed = previous(vec![
+            planned(1, 600, "Claude's words", Some("you know Go")),
+            planned(2, 600, "rule words", None),
+        ]);
+        let kept = anchor(&mixed, &baseline).unwrap();
+        assert_eq!(kept.steps.len(), 1, "the rule-written step is no anchor");
+        assert_eq!(kept.steps[0].rationale, "Claude's words");
+        assert_eq!(kept.version, mixed.version);
+
+        let rules_only = previous(baseline.clone());
+        assert_eq!(anchor(&rules_only, &baseline), None);
     }
 
     #[test]

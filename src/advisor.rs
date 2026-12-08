@@ -27,7 +27,7 @@ pub use rules::RuleAdvisor;
 
 use crate::domain::{
     gap::Gap,
-    path::{Advisor, LearningPath, PlanViolation, PlannedStep},
+    path::{self, Advisor, LearningPath, PlanViolation, PlannedStep},
     profile::Profile,
     skill::SkillGraph,
 };
@@ -47,12 +47,12 @@ pub struct AdviceRequest<'a> {
 }
 
 impl<'a> AdviceRequest<'a> {
-    /// The previous version when the LLM made it: the plan whose estimates a new LLM plan
-    /// keeps where nothing changed (decision D10). A rule plan is no anchor: its estimates
-    /// are the baseline every request already carries.
-    pub fn anchor(&self) -> Option<&'a LearningPath> {
-        self.previous
-            .filter(|path| path.produced_by == Advisor::Llm)
+    /// The previous version's steps whose estimates a new LLM plan keeps where nothing
+    /// changed (decision D10): every step but those the rules wrote, whose estimates are
+    /// the baseline every request already carries (see [`path::anchor`]).
+    pub fn anchor(&self) -> Option<LearningPath> {
+        let baseline = path::rule_plan(self.graph, &self.profile.goal, self.gap, None);
+        path::anchor(self.previous?, &baseline)
     }
 }
 

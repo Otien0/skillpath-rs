@@ -18,9 +18,9 @@ use thiserror::Error;
 
 pub use check::{MAX_TEXT, PlanViolation, ProposedStep, check_plan};
 pub use diff::{PathDiff, Reestimate};
-pub use plan::{estimate, prerequisite_order, rule_plan};
+pub use plan::{estimate, prerequisite_order, rule_plan, rule_replan};
 pub use reorder::{MoveError, StepMove};
-pub use steady::{DEADBAND_PERCENT, steady};
+pub use steady::{DEADBAND_PERCENT, anchor, steady};
 
 use super::skill::{Skill, SkillId, UnknownVariant};
 
@@ -251,9 +251,11 @@ pub struct LearningPath {
 }
 
 impl LearningPath {
-    /// The version that replaces `previous` with `plan`, or `None` if nothing would change
-    /// (same advisor, same steps in the same order with the same estimates, rationales and
-    /// skip hints).
+    /// The version that replaces `previous` with `plan`, or `None` if nothing would change:
+    /// the same steps in the same order with the same estimates, rationales and skip hints,
+    /// from the same advisor or from the rules. So a fallback that keeps every step saves
+    /// nothing (not a copy whose only news is its badge), while Claude planning the same
+    /// steps after a fallback does save a version, and the badge says Claude again.
     /// Each step takes its status from `remembered` (the last status of each skill in any
     /// earlier version); a skill never seen before starts as `Todo`.
     pub fn next_version(
@@ -262,7 +264,9 @@ impl LearningPath {
         produced_by: Advisor,
         remembered: &HashMap<SkillId, StepStatus>,
     ) -> Option<Self> {
-        if previous.is_some_and(|p| p.produced_by == produced_by && p.has_plan(&plan)) {
+        let same_or_fallback =
+            |p: &Self| p.produced_by == produced_by || produced_by != Advisor::Llm;
+        if previous.is_some_and(|p| p.has_plan(&plan) && same_or_fallback(p)) {
             return None;
         }
         let steps = plan
@@ -359,8 +363,16 @@ mod tests {
         let v1 = LearningPath::next_version(None, plan.clone(), Advisor::RULES, &none).unwrap();
         let same = LearningPath::next_version(Some(&v1), plan.clone(), Advisor::RULES, &none);
         assert_eq!(same, None);
-        let by_llm = LearningPath::next_version(Some(&v1), plan, Advisor::Llm, &none).unwrap();
-        assert_eq!(by_llm.version.get(), 2);
+        let fallback = Advisor::Rules {
+            reason: Some("Claude timed out".to_owned()),
+        };
+        let by_llm = LearningPath::next_version(Some(&v1), plan.clone(), Advisor::Llm, &none)
+            .expect("Claude's plan replaces a rule plan, even with the same steps");
+        let copy = LearningPath::next_version(Some(&by_llm), plan.clone(), fallback, &none);
+        assert_eq!(copy, None, "a fallback that keeps every step saves nothing");
+        let longer = vec![planned(1, "SQL", 900)];
+        let v2 = LearningPath::next_version(Some(&v1), longer, Advisor::Llm, &none).unwrap();
+        assert_eq!(v2.version.get(), 2);
     }
 
     #[test]

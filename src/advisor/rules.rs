@@ -8,9 +8,10 @@ use crate::domain::path::{self, Advisor, PlannedStep};
 pub struct RuleAdvisor;
 
 impl RuleAdvisor {
-    /// The rule plan for `request.gap`, in the previous version's order where it can be.
+    /// The rules' plan for `request.gap`: the previous version's order where it can be,
+    /// and its estimates, rationales and hints for the steps it already had.
     pub fn plan(self, request: &AdviceRequest<'_>) -> Vec<PlannedStep> {
-        path::rule_plan(
+        path::rule_replan(
             request.graph,
             &request.profile.goal,
             request.gap,

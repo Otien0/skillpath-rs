@@ -11,7 +11,7 @@ use crate::{
     advisor::{AdviceRequest, AdvisorError},
     domain::{
         gap::{GapItem, GapReason},
-        path::{self, LearningPath, MAX_TEXT, Minutes, ProposedStep},
+        path::{self, MAX_TEXT, Minutes, ProposedStep},
         profile::{Goal, Profile},
         skill::SkillId,
     },
@@ -212,7 +212,7 @@ fn context<'a>(request: &AdviceRequest<'a>) -> Context<'a> {
         gap,
         previous: last_version,
     } = *request;
-    let previous = previous_steps(request.anchor());
+    let previous = previous_steps(request);
     let items: HashMap<SkillId, &GapItem> = gap
         .missing
         .iter()
@@ -277,11 +277,20 @@ pub(super) fn developer(profile: &Profile) -> Developer<'_> {
 }
 
 /// Each step of `anchor` (the LLM's previous plan, if any) by skill.
-fn previous_steps(anchor: Option<&LearningPath>) -> HashMap<SkillId, PreviousView> {
-    anchor
+fn previous_steps(request: &AdviceRequest<'_>) -> HashMap<SkillId, PreviousView> {
+    let anchored: HashSet<SkillId> = request
+        .anchor()
+        .into_iter()
+        .flat_map(|anchor| anchor.steps)
+        .map(|step| step.skill.id)
+        .collect();
+    // Positions count every step of the previous version, as the developer saw it.
+    request
+        .previous
         .into_iter()
         .flat_map(|path| path.steps.iter())
         .zip(1..)
+        .filter(|(step, _)| anchored.contains(&step.skill.id))
         .map(|(step, position)| {
             let minutes = step.est_minutes.get();
             (step.skill.id, PreviousView { position, minutes })
