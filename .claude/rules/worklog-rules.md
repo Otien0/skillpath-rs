@@ -7,4 +7,3 @@
 - The user commits. Hand over a commit message whose last lines are one `Decision: Dn` trailer per decision it
   carries out. No `Co-Authored-By` line. A commit can't contain its own hash, so "Commits:" is filled in a later change.
 - Keep the file under 200 lines: a few lines per field, no code blocks.
-- Kick-off was 4 Dec 2026 (day 1), so 8 Dec is day 5.

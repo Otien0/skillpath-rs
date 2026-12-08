@@ -117,7 +117,7 @@ Lints forbid `unsafe` and flag `unwrap`/`expect` outside tests ([`Cargo.toml`](C
   path-scoped rules, skills (`add-endpoint`, `add-migration`, `ship-check`) and a `rust-reviewer` subagent.
 - [`.worklog/README.md`](.worklog/README.md): the decision log (D1, D2, ...), linked to commits via `Decision: Dn` trailers.
 - [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md): requirements and submission checklist (single source).
-- [`docs/PHASES.md`](docs/PHASES.md): build phases, "done means" criteria and time budgets.
+- [`docs/PHASES.md`](docs/PHASES.md): build phases and done-means criteria.
 
 ## License
 

@@ -4,7 +4,7 @@ The single source of requirements, merged from both official sources: the starte
 now retired) and the challenge page in the Proxify Hackathons app. Where they differ, the stricter one wins.
 Tick items as they are verified. Design: `docs/system-design.md`. Plan: `docs/PHASES.md`.
 
-**Stack:** Rust (distance: far). **Deadline:** Wed 9 Dec 2026, 09:00 CET. Results: Mon 14 Dec 2026, 12:00 CET.
+**Stack:** Rust (distance: far).
 Every entry is reviewed by the 2 judges assigned to this challenge. Questions: `#hackathon-2026` in the Proxify network Slack.
 
 ## The service
@@ -61,7 +61,7 @@ Any interface: API, CLI or UI. The README must explain how to run it locally.
 
 ### Where and how to submit
 
-Fill in the challenge page in the Proxify Hackathons app **before Wed 9 Dec, 09:00 CET**. Form fields:
+Fill in the challenge page in the Proxify Hackathons app. Form fields:
 Project name · Short summary · Full description · Repository link · Demo video · Stack built in.
 
 ### Starter-kit files kept in this repo

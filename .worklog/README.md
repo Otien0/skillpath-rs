@@ -45,9 +45,9 @@ The first command should list the commits for that decision. The second should s
 
 ### D1. One Rust binary: axum + tokio, sqlx on SQLite, lib/bin split
 
-- **When:** day 5 (late start; one day left, so scope is tight)
+- **When:** day 5
 - **Area:** architecture, tooling
-- **Context:** Rust is far from my home stack and I have about one day. I need a shape that shows all five
+- **Context:** Rust is far from my home stack. I need a shape that shows all five
   capabilities in a demo and reads as idiomatic Rust to reviewers.
 - **Options considered:** a CLI only (simplest, but weak to demo progress and path diffs); actix-web vs axum
   for HTTP; SQLite through sqlx vs diesel vs in-memory state only.
@@ -70,7 +70,7 @@ The first command should list the commits for that decision. The second should s
 
 - **When:** day 5
 - **Area:** agent setup, tooling
-- **Context:** I'm working in an unfamiliar stack against a deadline, and judges score idiomatic Rust. I need the agent to
+- **Context:** I'm working in an unfamiliar stack, and judges score idiomatic Rust. I need the agent to
   write idiomatic Rust by default, and some rules can't depend on the agent remembering them: the git history must stay
   intact and secrets must stay out of the repo.
 - **Options considered:** one big CLAUDE.md with every rule; rules only, with no enforcement; AGENTS.md as the single

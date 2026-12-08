@@ -3,24 +3,22 @@
 Requirements: [REQUIREMENTS.md](REQUIREMENTS.md). Design: [system-design.md](system-design.md). Decisions: the
 [worklog](../.worklog/README.md). `TODO (Pn)` markers in the README refer to these phases.
 
-Times are CET. Planned on Tue 8 Dec, 11:45. **Hard rules:** P5 Ship starts by **05:00 on Wed 9 Dec**, whatever
-state the code is in. Submit by 08:30 (the deadline is 09:00). When a phase overruns, cut scope inside it. Never
-borrow from P5.
+**Rules:** phases run in the order below. When a phase overruns, cut scope inside it. Never cut P5 Ship.
 
 Every phase ends with `/ship-check` green: fmt, clippy `-D warnings` and tests pass, the README is updated for what
 the phase built, and any decision is logged. Then the user commits.
 
-| Phase | Scope | Budget | Window (CET) |
-|---|---|---|---|
-| P0 | Foundation | done | Tue, before 12:00 |
-| P1 | Skill profile + persistence | 2.5 h | Tue 12:00–14:30 |
-| P2 | Gap analysis | 2.5 h | Tue 14:30–17:00 |
-| P3 | Learning path + progress check | 4.5 h | Tue 17:00–21:30 |
-| P4 | Agent feature + failure handling | 4 h | Tue 21:30–Wed 01:30 |
-| P6 | Extensions (optional, cut first) | ≤ 3 h | Wed 01:30–04:30 |
-| P5 | Ship | 3.5 h | Wed 05:00–08:30 |
+| Order | Phase | Scope |
+|---|---|---|
+| 1 | P0 | Foundation (done) |
+| 2 | P1 | Skill profile + persistence |
+| 3 | P2 | Gap analysis |
+| 4 | P3 | Learning path + progress check |
+| 5 | P4 | Agent feature + failure handling |
+| 6 | P6 | Extensions (optional, cut first) |
+| 7 | P5 | Ship |
 
-The 04:30–05:00 slot is buffer. P6 is numbered last because it is the first thing cut, but it runs before P5 so that
+P6 is numbered last because it is the first thing cut, but it runs before P5 so that
 extensions can appear in the video.
 
 ## P0: Foundation (done)
@@ -60,9 +58,9 @@ extensions can appear in the video.
   "20 minutes before standup" sessions that recover after a missed day.
 - **Done means:** each one works, appears in the README's Extensions list, and gets a moment in the video.
 
-## P5: Ship (starts by 05:00 Wed)
+## P5: Ship
 - Final `/ship-check` and a `rust-reviewer` pass, then fix anything critical. README: demo link and an accurate
   status. Worklog: every D-id filled in, the "Looking back" fields written, under 200 lines.
 - Session logs exported with paths, emails and account ids removed. Demo video of 3 minutes or less showing all five
   capabilities plus the LLM failure fallback. Public repo. Submission form filled in.
-- **Done means:** every box in [REQUIREMENTS.md](REQUIREMENTS.md) ticked, and submitted before 09:00 (target 08:30).
+- **Done means:** every box in [REQUIREMENTS.md](REQUIREMENTS.md) ticked, and the entry submitted.
