@@ -191,7 +191,7 @@ The first command should list the commits for that decision. The second should s
 - **Why:** a schema stops malformed replies and the checker stops wrong ones; an LLM call must not hold SQLite's lock.
 - **Agent's role:** the agent read the API's error, retry and output docs and wrote the code and mock-API tests. After
   review, the user had it retry dropped connections and test the mid-plan gap race. The live call is still untested.
-- **Commits:**
+- **Commits:** `24b847d`, `f51e036`
 - **Looking back:**
 
 ## Anything else
