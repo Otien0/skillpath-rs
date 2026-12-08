@@ -87,7 +87,7 @@ The first command should list the commits for that decision. The second should s
   details (`/{id}` routes, `TimeoutLayer::with_status_code`, sqlx's defaults for foreign keys and WAL).
   Then it wrote the files and tested every hook with block and allow cases, including a deliberately broken crate. It found that
   Git Bash lacks cargo on `PATH`, so the check hook adds it. The guard hook also blocked one of the agent's own test commands.
-- **Commits:** (fill in after you commit)
+- **Commits:** `234ac7e`
 - **Looking back:**
 
 ## Anything else

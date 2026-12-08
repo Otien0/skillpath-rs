@@ -38,6 +38,8 @@ including when an LLM call fails**.
 - History is never rewritten: no squash, rebase, amend, force-push or `reset --hard` (enforced by a hook).
 - Decisions: `.worklog/README.md`, logged in the same commit as their first code. See `.claude/rules/worklog-rules.md`.
 - Secrets only from the environment (`ANTHROPIC_API_KEY`). Never in the repo, logs, DB, or `.env` reads/writes.
+- **README stays true.** Update `README.md` in the same change as each feature it describes. Document only what
+  exists and was run; unbuilt parts stay `TODO (Pn)` (n = capability number). No invented commands, routes or env vars.
 - Done means: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` all pass (`/ship-check`).
 - On Windows, Git Bash may lack cargo on `PATH`: prefix commands with `export PATH="$HOME/.cargo/bin:$PATH"`.
   A cold build is heavy; use `-j 2` if a build gets killed.

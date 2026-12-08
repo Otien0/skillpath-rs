@@ -15,6 +15,8 @@ Set PATH first if needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
    Use the `rust-reviewer` agent for a deeper pass on large changes.
 6. **Worklog**: if the change carries a decision, `.worklog/README.md` has the entry and stays under 200 lines.
    Check with `wc -l .worklog/README.md`.
-7. **Hand over** a commit message: an imperative subject of 72 characters or fewer, a short body explaining why,
+7. **README**: if the change adds or changes a feature, route, command or env var, `README.md` documents it, and its
+   `TODO (Pn)` markers are up to date. Run any new README command once to confirm it works.
+8. **Hand over** a commit message: an imperative subject of 72 characters or fewer, a short body explaining why,
    and `Decision: Dn` trailers. **Never** add `Co-Authored-By`. **Do not** run git add, commit or push yourself:
    the user commits.
