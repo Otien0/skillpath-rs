@@ -47,22 +47,17 @@ The first command should list the commits for that decision. The second should s
 
 - **When:** day 5
 - **Area:** architecture, tooling
-- **Context:** Rust is far from my home stack. I need a shape that shows all five
-  capabilities in a demo and reads as idiomatic Rust to reviewers.
-- **Options considered:** a CLI only (simplest, but weak to demo progress and path diffs); actix-web vs axum
-  for HTTP; SQLite through sqlx vs diesel vs in-memory state only.
-- **Choice:** one binary serving a JSON API and a few server-rendered pages. Uses axum on tokio and sqlx with SQLite (one
-  file, embedded migrations). Uses reqwest for the LLM. `thiserror` for typed domain errors, with `anyhow` only at the edges (`main`, and `AppError::Internal`
-  for unexpected failures, which are logged and never shown to clients).
-  All logic lives in the library crate, so tests drive the router with `tower::ServiceExt::oneshot`, with no socket.
-- **Why:** axum is the tokio team's framework with the least macro magic, so handlers stay plain async fns.
-  sqlx keeps SQL visible and needs no ORM DSL. SQLite means zero setup for judges running it locally. Trade-off:
-  no compile-time-checked queries (they need a DB at build time). I'll use runtime queries plus tests.
-  Lints enforce the house rules: `unsafe_code = forbid`, `clippy::unwrap_used`/`expect_used` warn
-  (allowed in tests via `clippy.toml`), and CI-style `clippy -D warnings`.
-- **Agent's role:** I chose Rust and the overall plan (CLAUDE.md). The agent scaffolded the crate and picked
-  current crate versions via `cargo add`. It found that reqwest 0.13 renamed `rustls-tls` (now the default
-  TLS backend) and deduplicated the `target` ignore rule cargo appended.
+- **Context:** Rust is far from my home stack. The shape must demo all five capabilities and read as idiomatic Rust.
+- **Options considered:** a CLI only (weak for demoing progress and path diffs); actix-web or axum; sqlx on SQLite,
+  diesel, or in-memory state only.
+- **Choice:** one binary with a JSON API and server-rendered pages: axum on tokio, sqlx with SQLite (embedded
+  migrations), reqwest for the LLM, `thiserror` per module and `anyhow` only in `main` and `AppError::Internal`
+  (logged, never shown to clients). Logic lives in the library crate, so tests drive the router with `oneshot`.
+- **Why:** axum keeps handlers plain async fns, sqlx keeps SQL visible, and SQLite needs no setup for judges.
+  Trade-off: runtime queries, not compile-time checked ones. Lints: `unsafe_code = forbid`, `unwrap_used` and
+  `expect_used` warn (allowed in tests), and `clippy -D warnings`.
+- **Agent's role:** I chose Rust and the plan. The agent scaffolded the crate with current versions, found that
+  reqwest 0.13 renamed `rustls-tls` (now the default TLS backend), and removed a duplicated `target` ignore rule.
 - **Commits:** `696e234`
 - **Looking back:**
 
@@ -70,23 +65,18 @@ The first command should list the commits for that decision. The second should s
 
 - **When:** day 5
 - **Area:** agent setup, tooling
-- **Context:** I'm working in an unfamiliar stack, and judges score idiomatic Rust. I need the agent to
-  write idiomatic Rust by default, and some rules can't depend on the agent remembering them: the git history must stay
-  intact and secrets must stay out of the repo.
-- **Options considered:** one big CLAUDE.md with every rule; rules only, with no enforcement; AGENTS.md as the single
-  source (tool-neutral), with `CLAUDE.md` = `@AGENTS.md`, rules in `.claude/rules/` scoped by `paths:`, and hooks for the
-  non-negotiables.
-- **Choice:** the third option. Hooks are Node scripts (`guard-bash`, `guard-secrets`, `cargo-check`) that block with
-  exit code 2. Rules for Rust, axum, sqlx, LLM and the worklog. Skills `add-endpoint`, `add-migration`, `ship-check`, and a
-  read-only `rust-reviewer` subagent. `git add`/`commit`/`push` need approval; I commit by hand.
-- **Why:** path-scoped rules load only when matching files are touched, which keeps context small. Hooks are
-  deterministic, while prompts are not. Node runs the same in Git Bash and PowerShell on Windows. Trade-offs: the regex
-  guards are heuristic and can be bypassed, and `cargo check` after each `.rs` edit costs a few seconds.
-- **Agent's role:** I set the structure and constraints (the file list, Rust-specific, written fresh). The agent read
-  the current Claude Code docs (hooks, skills, sub-agents, memory, permissions), and checked axum 0.8, tower-http and sqlx
-  details (`/{id}` routes, `TimeoutLayer::with_status_code`, sqlx's defaults for foreign keys and WAL).
-  Then it wrote the files and tested every hook with block and allow cases, including a deliberately broken crate. It found that
-  Git Bash lacks cargo on `PATH`, so the check hook adds it. The guard hook also blocked one of the agent's own test commands.
+- **Context:** in an unfamiliar stack, with idiom scored, the agent must write idiomatic Rust by default, and some
+  rules (intact git history, no secrets in the repo) can't depend on the agent remembering them.
+- **Options considered:** one big CLAUDE.md; rules with no enforcement; AGENTS.md as the tool-neutral source
+  (`CLAUDE.md` = `@AGENTS.md`), rules in `.claude/rules/` scoped by `paths:`, and hooks for the non-negotiables.
+- **Choice:** the third. Node hooks (`guard-bash`, `guard-secrets`, `cargo-check`) block with exit code 2; rules for
+  Rust, axum, sqlx, LLM and the worklog; skills `add-endpoint`, `add-migration`, `ship-check`; a read-only
+  `rust-reviewer` subagent. `git add`, `commit` and `push` need approval; I commit by hand.
+- **Why:** path-scoped rules load only when needed, hooks are deterministic where prompts are not, and Node runs the
+  same in Git Bash and PowerShell. Trade-offs: regex guards are heuristic, and `cargo check` per edit costs seconds.
+- **Agent's role:** I set the structure and constraints. The agent read the current Claude Code docs, checked axum 0.8,
+  tower-http and sqlx details, wrote the files, and tested every hook with block and allow cases. It found that Git
+  Bash lacks cargo on `PATH` (the check hook adds it); the guard hook once blocked the agent's own test command.
 - **Commits:** `234ac7e`, `87044c9`
 - **Looking back:**
 
@@ -103,9 +93,8 @@ The first command should list the commits for that decision. The second should s
   code per file; `clippy::too_many_lines` at 60. No em or en dashes anywhere; US spelling.
 - **Why:** fewer abstractions read as more idiomatic Rust, and the one trait we keep has a real job (the LLM fallback).
   Limits keep files reviewable. Trade-off: no mock seam for the store, so store code is tested against in-memory SQLite.
-- **Agent's role:** I set the rules. The agent wired them into AGENTS.md, the rules, a new `style-check` hook and
-  `/ship-check`, renamed `db` to `store` across the docs, and proved the lint fires at 61 body lines and not at 60.
-  The agent's own tool input turned escape codes into literal dashes twice; the new hook caught it.
+- **Agent's role:** I set the rules. The agent wired them into AGENTS.md, the rules, a `style-check` hook and
+  `/ship-check`, and proved the lint fires at 61 lines, not 60. The new hook caught dashes in the agent's own edits.
 - **Commits:** `f6fbdd2`
 - **Looking back:**
 
@@ -116,11 +105,9 @@ The first command should list the commits for that decision. The second should s
 - **Context:** the demo needs a UI for all five capabilities; the JSON API alone is hard to show on video.
 - **Options considered:** a JS single-page app; askama templates (Jinja-like files); maud (`html!` macro in Rust).
 - **Choice:** maud 0.27 with its `axum` feature, plus a few lines of inline CSS. No JavaScript.
-- **Why:** markup is type-checked Rust, escapes interpolated text by default, and needs no template files or build
-  step. It shares `axum-core` 0.5 with axum 0.8, so `Markup` is a response directly. Trade-off: large pages
-  must be split into small functions (60-line lint), and designers can't edit templates.
-- **Agent's role:** the agent compared options from the maud and askama docs and confirmed the `axum-core` version
-  match in the resolved dependency tree before choosing.
+- **Why:** type-checked markup, escaped by default, no template files; it shares `axum-core` 0.5 with axum 0.8, so
+  `Markup` is a response. Trade-off: pages split into small functions (60-line lint); designers can't edit templates.
+- **Agent's role:** the agent compared the maud and askama docs and confirmed the `axum-core` match before choosing.
 - **Commits:** `fe1a1a2`
 - **Looking back:**
 
@@ -135,9 +122,8 @@ The first command should list the commits for that decision. The second should s
   graph rows upserted parent-first at startup (the file lists some children first); unknown names become `custom`
   rows, unique by `COLLATE NOCASE`, ids from 1,000,000; sync promotes a custom row the graph later gains (`ON UPDATE
   CASCADE`). Numbered migrations, so no dates in the repo. Aliases ("Go" to "Golang") map names before lookup.
-- **Why:** zero setup for judges (SQLite is compiled in), real foreign keys and `CHECK`s back the domain rules, and
-  one table lets later phases treat both skill kinds alike. Trade-off: SQLite's NOCASE folds ASCII only, so the
-  domain uses ASCII case folding too.
+- **Why:** zero setup (SQLite is compiled in), foreign keys and `CHECK`s back the domain rules, and one table treats
+  both skill kinds alike. Trade-off: NOCASE folds ASCII only, so the domain folds ASCII case too.
 - **Agent's role:** the agent read the sqlx 0.9 changelog and source (bundling, `SqlSafeStr`, migration names). The
   `rust-reviewer` subagent caught that custom ids could collide with future graph ids, which led to the reserved range
   and promotion. A smoke test showed "Go" becoming a custom skill (the graph says "Golang"), which led to aliases.
@@ -148,17 +134,14 @@ The first command should list the commits for that decision. The second should s
 
 - **When:** day 5
 - **Area:** architecture, API
-- **Context:** P1 requires bad input (level 7, unknown goal kind) to return 400. axum's `Json` returns 422 for
-  data errors, and validation scattered across handlers is easy to miss.
-- **Options considered:** raw request DTOs validated in handlers; domain types that can't hold invalid values,
-  deserialized directly.
+- **Context:** bad input (level 7, unknown goal kind) must return 400; axum's `Json` returns 422 for data errors.
+- **Options considered:** raw DTOs validated in handlers; domain types that can't hold invalid values, deserialized.
 - **Choice:** newtypes with `#[serde(try_from)]` (`Level`, `Years`, `SkillName`) and `NewProfile` built through one
   constructor that also checks duplicates and limits; `deny_unknown_fields`. An `ApiJson` extractor
   (`#[derive(FromRequest)]` via `Json`) turns any rejection into our JSON error with 400.
 - **Why:** "parse, don't validate": once a `NewProfile` exists it is valid, and the API and the HTML form share
   the same constructor. Trade-off: serde error messages are less friendly than hand-written ones.
-- **Agent's role:** the agent confirmed the 422 default in axum's rejection source and used the documented
-  derive pattern rather than a hand-written extractor.
+- **Agent's role:** the agent confirmed the 422 default in axum's source and used the documented derive pattern.
 - **Commits:** `fe1a1a2`
 - **Looking back:**
 
@@ -191,7 +174,7 @@ The first command should list the commits for that decision. The second should s
   level, in 30-minute sessions; `next_version` returns `None` for an equal plan; "moved" skips the longest kept run.
 - **Why:** goal priority holds wherever prerequisites allow, estimates are explainable, and one moved step is one move.
 - **Agent's role:** the agent researched Kaufman's 20 hours, Kahn's algorithm and list-diff moves, then wrote it all.
-- **Commits:** (fill in after you commit)
+- **Commits:** `2773b14`
 - **Looking back:**
 
 ## Anything else
