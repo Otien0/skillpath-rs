@@ -20,7 +20,7 @@ learning path they can work through step by step.
 | 2 | Gap analysis | List the skills missing for the goal, **starting from the skill graph** (`skills.json`). Skills can be **added or removed**. | [x] |
 | 3 | Learning path | Show the steps to get the missing skills **and how long they'll take** (the challenge page requires time estimates). | [x] |
 | 4 | Progress check | Tell when a step is **done**, **what comes next**, and **what happens if the path changes**. | [x] |
-| 5 | Agent feature | An LLM doing **real work** in the service; show how it changes the experience. | [ ] |
+| 5 | Agent feature | An LLM doing **real work** in the service; show how it changes the experience. | [x] |
 
 ## How it's scored
 

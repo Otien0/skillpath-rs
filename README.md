@@ -10,9 +10,9 @@ if the LLM call fails. Built for Proxify's "Go beyond your stack" hackathon.
 Demo video: TODO
 
 > **Status:** skill profiles (P1), gap analysis (P2), the learning path with progress tracking (P3) and the Claude
-> advisor with its rule fallback (P4) work end to end in the UI and the API. The fallback was run live; the Claude path
-> is tested against a local mock of the Messages API, and a run with a real key is still to do. `TODO (Pn)` marks work
-> planned for phase *n* in [docs/PHASES.md](docs/PHASES.md).
+> advisor with its rule fallback (P4) work end to end in the UI and the API, run live against Claude and against a
+> local mock of the Messages API for the failure paths. `TODO (Pn)` marks work planned for phase *n* in
+> [docs/PHASES.md](docs/PHASES.md).
 
 ## Features
 
@@ -22,7 +22,7 @@ Demo video: TODO
 | 2 | Gap analysis: missing skills from the graph, with add/remove | `/profiles/{id}` (gap section) | `GET /api/profiles/{id}/gap`, `POST .../gap/skills`, `DELETE .../gap/skills/{skill_id}` | done |
 | 3 | Learning path: ordered steps with time estimates | `/profiles/{id}` (path section) | `POST /api/profiles/{id}/path`, `GET /api/profiles/{id}/path` | done |
 | 4 | Progress check: done, what's next, path changes (version + diff) | `/profiles/{id}` (path section) | `PUT /api/profiles/{id}/path/steps/{skill_id}`, `GET .../path` | done |
-| 5 | Agent feature: Claude personalizes the path, with a rule-based fallback | `/profiles/{id}` (advisor badge, skip hints) | `POST /api/profiles/{id}/path` (`produced_by`, `skip_reason`) | done (live key run pending) |
+| 5 | Agent feature: Claude personalizes the path, with a rule-based fallback | `/profiles/{id}` (advisor badge, skip hints) | `POST /api/profiles/{id}/path` (`produced_by`, `skip_reason`) | done |
 
 **Extensions:** none yet (TODO (P6)).
 

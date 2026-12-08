@@ -190,7 +190,7 @@ The first command should list the commits for that decision. The second should s
   `skip_reason` hint, with skipping left to the user. A dev-only switch forces a timeout or bad JSON.
 - **Why:** a schema stops malformed replies and the checker stops wrong ones; an LLM call must not hold SQLite's lock.
 - **Agent's role:** the agent read the API's error, retry and output docs and wrote the code and mock-API tests. After
-  review, the user had it retry dropped connections and test the mid-plan gap race. The live call is still untested.
+  review, the user had it retry dropped connections and test the mid-plan gap race, then ran it live with a key.
 - **Commits:** `24b847d`, `f51e036`
 - **Looking back:**
 
