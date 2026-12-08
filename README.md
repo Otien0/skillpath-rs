@@ -294,6 +294,12 @@ prove profiles survive a restart.
 - [`.worklog/README.md`](.worklog/README.md): the decision log (D1, D2, ...), linked to commits via `Decision: Dn` trailers.
 - [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md): requirements and submission checklist (single source).
 - [`docs/PHASES.md`](docs/PHASES.md): build phases and done-means criteria.
+- [`agent-logs/`](agent-logs/): the Claude Code session as Markdown (`session-1.md`, plus `subagents/` for each
+  `rust-reviewer` and web-fetch run): every user message, agent reply, tool call and result, and hook block.
+  [`scripts/export_sessions.py`](scripts/export_sessions.py) writes it from the raw transcripts with
+  `python scripts/export_sessions.py`. It keeps the conversation and drops account, organization, credential and
+  cost records, images and hidden reasoning. In the text it replaces API keys, home paths, email addresses, ids,
+  dates and clock times, and truncates long tool output.
 
 ## License
 
