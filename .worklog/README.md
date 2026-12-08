@@ -191,7 +191,7 @@ The first command should list the commits for that decision. The second should s
 - **Why:** one move is easy to judge and to check, and any failure, an invalid move included, leaves the rules
   defending the order with the reason on the badge, like every other LLM call here.
 - **Agent's role:** the user asked for it after P6; the agent designed, built and mutation-tested it.
-- **Commits:**
+- **Commits:** `3940c4b`
 - **Looking back:**
 
 ## Anything else
