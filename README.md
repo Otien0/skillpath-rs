@@ -27,7 +27,7 @@ Demo video: TODO
 ## Quick start
 
 **Prerequisites**
-- Rust **1.94 or newer** (edition 2024; sqlx 0.9 requires 1.94). Install via [rustup](https://rustup.rs). Developed on 1.100.
+- Rust **1.94 or newer** (edition 2024; sqlx 0.9 requires 1.94; `rust-version` in `Cargo.toml` enforces it). Install via [rustup](https://rustup.rs). Developed on 1.100.
 - Windows: the MSVC toolchain, which needs the Visual Studio C++ build tools (rustup's installer offers them).
 
 **Run**
