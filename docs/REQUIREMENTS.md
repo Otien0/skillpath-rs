@@ -1,9 +1,11 @@
 # Requirements: "Go beyond your stack"
 
-One checklist built from both official sources: the starter-kit README (`docs/CHALLENGE.md`) and the challenge
-page in the Proxify Hackathons app. Where they differ, the stricter one wins. Tick items as they are verified.
+The single source of requirements, merged from both official sources: the starter-kit README (the original brief,
+now retired) and the challenge page in the Proxify Hackathons app. Where they differ, the stricter one wins.
+Tick items as they are verified. Design: `docs/system-design.md`. Plan: `docs/PHASES.md`.
 
-**Stack:** Rust (distance: far). **Deadline:** Wed 9 Dec 2026, 09:00 CET. Results: Mon 14 Dec 2026.
+**Stack:** Rust (distance: far). **Deadline:** Wed 9 Dec 2026, 09:00 CET. Results: Mon 14 Dec 2026, 12:00 CET.
+Every entry is reviewed by the 2 judges assigned to this challenge. Questions: `#hackathon-2026` in the Proxify network Slack.
 
 ## The service
 
@@ -45,18 +47,30 @@ Any interface: API, CLI or UI. The README must explain how to run it locally.
 | Repository | Link to the code in our own **public** repo. | [ ] |
 | README | Names the stack (Rust) and explains how to run it locally. | [ ] |
 | Stack | "Rust", entered in the submission form. | [ ] |
-| Demo video | **3 minutes or less**, screen recording only, all five capabilities running. Hosted on YouTube, Vimeo or Loom. | [ ] |
+| Demo video | **3 minutes or less**, screen recording only, all five capabilities (and any extensions) running. Hosted anywhere (YouTube, Vimeo, Loom...), link sent. | [ ] |
 | Decision log | `.worklog/README.md`: main decisions and why, using the template, **under 200 lines**. Delete the example block. | [ ] |
-| Agent files | Agent config as it lives in the repo (`AGENTS.md`, `CLAUDE.md`, `.claude/`), plus session logs. **Strip paths, emails, account IDs.** | [ ] |
+| Agent files | Agent config as it lives in the repo (`AGENTS.md`, `CLAUDE.md`, `.claude/`), plus session logs. **Strip paths, emails, account IDs.** Without session logs, the agentic engineering practice is not reviewed. | [ ] |
 | Git history | Untouched: no squash, rebase or force-push. Decision commits carry `Decision: Dn` trailers. | [ ] |
 
-### Submission form fields (app)
+### Decision log linking (from the worklog template)
 
+- IDs `D1`, `D2`... in order. Log each **when it is made**: in the same commit as its first code, or earlier.
+- Every commit that carries a decision ends with a `Decision: Dn` trailer (one line per decision).
+- Check before submitting: `git log --grep="Decision: D1" --oneline` lists that decision's commits, and
+  `git log --oneline -- .worklog/README.md` shows the log growing over the days, not appearing at the end.
+
+### Where and how to submit
+
+Fill in the challenge page in the Proxify Hackathons app **before Wed 9 Dec, 09:00 CET**. Form fields:
 Project name · Short summary · Full description · Repository link · Demo video · Stack built in.
+
+### Starter-kit files kept in this repo
+
+`skills.json` (the skill graph), `.worklog/README.md` (work log template), `STACK_TIERS.md` (stack tiers table).
 
 ## Rules
 
-- Solo. Coding agents are required (own tools and subscriptions).
+- Solo. Coding agents are required (own tools and subscriptions; a paid plan isn't required). Needs git and a signed-in coding agent.
 - No client code or client data in the repo, video or examples.
 - First commit after kick-off. Public templates, generators, libraries, plugins and skills are fine; our own earlier code
   is not (unless it's a public plugin or skill that other people already use). **Agent config is written fresh for this repo.**

@@ -9,8 +9,8 @@ if the LLM call fails. Built for Proxify's "Go beyond your stack" hackathon.
 
 Demo video: TODO
 
-> **Status:** early. Only the service skeleton and a health check exist so far. Sections marked
-> `TODO (Pn)` describe core capability *n* from the table below, which is not built yet.
+> **Status:** early. Only the service skeleton and a health check exist so far. `TODO (Pn)` marks work
+> planned for phase *n* in [docs/PHASES.md](docs/PHASES.md).
 
 ## Features
 
@@ -19,10 +19,10 @@ Demo video: TODO
 | 1 | Skill profile: skills, level, years of experience, goal | TODO | TODO | TODO (P1) |
 | 2 | Gap analysis: missing skills from the graph, with add/remove | TODO | TODO | TODO (P2) |
 | 3 | Learning path: ordered steps with time estimates | TODO | TODO | TODO (P3) |
-| 4 | Progress check: done, what's next, path changes (version + diff) | TODO | TODO | TODO (P4) |
-| 5 | Agent feature: LLM refines the path, with a rule-based fallback | TODO | TODO | TODO (P5) |
+| 4 | Progress check: done, what's next, path changes (version + diff) | TODO | TODO | TODO (P3) |
+| 5 | Agent feature: LLM refines the path, with a rule-based fallback | TODO | TODO | TODO (P4) |
 
-**Extensions:** none yet.
+**Extensions:** none yet (TODO (P6)).
 
 ## Quick start
 
@@ -57,16 +57,16 @@ $env:BIND_ADDR = "127.0.0.1:8080"; cargo run
 | `RUST_LOG` | `info` | yes (`tracing` filter, e.g. `info,skillpath=debug`) |
 | `DATABASE_URL` | `sqlite://skillpath.db?mode=rwc` | parsed, not used yet: TODO (P1) |
 | `SKILLS_PATH` | `skills.json` | parsed, not used yet: TODO (P2) |
-| `ANTHROPIC_API_KEY` | none | not read yet: TODO (P5) |
+| `ANTHROPIC_API_KEY` | none | not read yet: TODO (P4) |
 
 **No API key is needed.** The LLM feature isn't built yet. Once it is, running without a key will use the rule-based
-advisor: TODO (P5).
+advisor: TODO (P4).
 
 **Database:** no database is created yet. SQLite with embedded migrations is planned: TODO (P1).
 
 ## Using it
 
-**UI:** TODO (P1–P4).
+**UI:** TODO (P1–P3).
 
 **API:** the only route today is the health check:
 
@@ -74,11 +74,11 @@ advisor: TODO (P5).
 curl http://127.0.0.1:3000/health
 ```
 
-Unknown routes return `404`. Profile, gap, path and progress routes: TODO (P1–P4).
+Unknown routes return `404`. Profile, gap, path and progress routes: TODO (P1–P3).
 
 ## Agent feature and failure handling
 
-TODO (P5). Planned design, from [`AGENTS.md`](AGENTS.md):
+TODO (P4). Planned design, from [docs/system-design.md](docs/system-design.md):
 - **What the LLM does:** reorders and estimates steps, flags steps you can skip because you already know a similar
   language, and explains why.
 - **`PathAdvisor` trait:** an LLM advisor (Claude), with a deterministic rule advisor as the fallback on any failure.
@@ -97,8 +97,8 @@ Current modules:
 - `src/routes.rs`: the routes (`GET /health`).
 - `tests/health.rs`: integration test via `tower::ServiceExt::oneshot`, with no socket.
 
-Planned: `domain/` (pure logic), `db/` (sqlx), `http/` (axum + HTML), `advisor/` (LLM + rules).
-The design doc `docs/system-design.md` is TODO.
+Planned: `domain` (pure logic), `db` (sqlx), `http` (axum + HTML), `advisor` (LLM + rules).
+Full target design (entities, tables, flow, failure handling): [docs/system-design.md](docs/system-design.md).
 
 ## Development
 
@@ -116,8 +116,8 @@ Lints forbid `unsafe` and flag `unwrap`/`expect` outside tests ([`Cargo.toml`](C
 - [`.claude/`](.claude/): hooks (guard git history and secrets, run `cargo fmt` + `cargo check` after edits),
   path-scoped rules, skills (`add-endpoint`, `add-migration`, `ship-check`) and a `rust-reviewer` subagent.
 - [`.worklog/README.md`](.worklog/README.md): the decision log (D1, D2, ...), linked to commits via `Decision: Dn` trailers.
-- [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md): the merged requirements checklist.
-- [`docs/CHALLENGE.md`](docs/CHALLENGE.md): the original brief.
+- [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md): requirements and submission checklist (single source).
+- [`docs/PHASES.md`](docs/PHASES.md): build phases, "done means" criteria and time budgets.
 
 ## License
 

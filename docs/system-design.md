@@ -1,0 +1,92 @@
+# System design: skillpath-rs
+
+Requirements: [REQUIREMENTS.md](REQUIREMENTS.md). Plan: [PHASES.md](PHASES.md). The reasons behind the choices are in
+[the decision log](../.worklog/README.md) (D-ids below). This document describes the **target** design; the README says what
+is built today.
+
+## Shape
+
+One Rust binary (D1). axum serves a JSON API under `/api` and a few server-rendered HTML pages. State lives in one
+SQLite file through sqlx, with migrations embedded and run at startup. The skill graph is loaded from `skills.json`
+at startup. The LLM is reached over HTTPS with reqwest. No other services are involved.
+
+## Modules (dependencies point inward to `domain`)
+
+| Module | Responsibility | I/O? |
+|---|---|---|
+| `main.rs` | logging, `Config::from_env`, listener, graceful shutdown | yes |
+| `lib.rs` | `AppState` (config, pool, graph, advisor) and `app()` router builder | no |
+| `config` / `error` | typed env config / `AppError` → HTTP status + JSON body | no |
+| `domain` | `SkillGraph`, profile and goal types, gap analysis, path ordering, versions and diff, progress | **no** |
+| `db` | pool, migrations, repositories; row ↔ domain conversions (`TryFrom`) | yes |
+| `advisor` | `PathAdvisor` trait, `LlmAdvisor`, `RuleAdvisor`, fallback wrapper | yes (LLM) |
+| `http` | handlers (thin), request/response DTOs, HTML pages | yes |
+
+`domain` is pure and fully unit-tested. Everything else is tested via `tower::ServiceExt::oneshot` against an
+in-memory database, with a stub advisor.
+
+## Entities
+
+- `SkillId(i64)` and `Skill { id, name, parent: Option<SkillId>, source: Graph | Custom }`.
+- `SkillGraph`: every skill indexed by id and by case-insensitive name, plus parent/child links. Built in two passes
+  (insert all, then link) because `skills.json` lists some children before their parents. Rust and Elixir are missing
+  from the graph, so custom skills are first-class.
+- `Profile { name, years_experience, goal: Goal, skills: Vec<UserSkill> }`.
+- `UserSkill { skill, level: Level (1–5, TryFrom<u8>), years }`.
+- `Goal { kind: Role | Project | Stack, title, targets: Vec<SkillId> }`.
+- `Gap { missing: Vec<SkillId>, added: Vec<SkillId>, removed: Vec<SkillId> }`: the computed gap plus the user's adds and removes.
+- `LearningPath { version, produced_by: Advisor, steps: Vec<PathStep> }`, with `Advisor = Llm | Rules { reason }`.
+- `PathStep { skill, position, est_minutes, status: Todo | Done | Skipped, rationale }`.
+- `PathDiff { added, removed, moved, re_estimated }`: computed between two versions.
+
+## Tables (SQLite, `STRICT`; an index on each foreign key)
+
+```
+skills          id PK, name UNIQUE, parent_id → skills NULL, source CHECK(graph|custom)
+profiles        id PK, name, years_experience, goal_kind CHECK(role|project|stack), goal_title, created_at
+profile_skills  profile_id → profiles, skill_id → skills, level CHECK(1..5), years; PK(profile_id, skill_id)
+goal_targets    profile_id → profiles, skill_id → skills; PK(profile_id, skill_id)
+gap_overrides   profile_id → profiles, skill_id → skills, action CHECK(add|remove); PK(profile_id, skill_id)
+paths           id PK, profile_id → profiles, version, advisor CHECK(llm|rules), fallback_reason NULL,
+                created_at; UNIQUE(profile_id, version)
+path_steps      id PK, path_id → paths, position, skill_id → skills, est_minutes, status CHECK(todo|done|skipped),
+                rationale; UNIQUE(path_id, position)
+progress_events id PK, profile_id → profiles, path_id → paths, skill_id NULL, kind CHECK(done|undone|skipped|
+                path_changed), at
+```
+
+Graph skills keep their ids from `skills.json` (upserted at startup). Custom skills get new ids from SQLite. Paths are
+**append-only**: a change creates a new version and never edits an old one. A new version and its steps are written in
+one transaction.
+
+## Flow
+
+1. **Profile** (P1): create a profile with skills, levels, years and a goal with target skills. Unknown names become
+   custom skills.
+2. **Gap** (P2): start from the targets and add each target's graph ancestors (parents group their children). Then
+   subtract the skills the user already knows well enough, apply the user's adds and removes, and return a `Gap`.
+3. **Path** (P3): a deterministic topological order (ancestors before descendants, then by name) with rule-based
+   estimates. The advisor (P4) may then refine the order, estimates, skips and rationale within the constraints.
+4. **Progress** (P3): mark a step done or undone. "Next" is the first step still `Todo`. Changing the profile, the
+   gap or the advisor creates version N+1. Statuses carry over by skill, `progress_events` records `path_changed`,
+   and the UI shows the `PathDiff`.
+
+## LLM failure handling (P4; scored)
+
+- `PathAdvisor::advise(&AdviceRequest) -> Result<Advice, AdvisorError>`. `RuleAdvisor` can't fail.
+  `FallbackAdvisor` calls `LlmAdvisor` and, on **any** error, logs it and returns `RuleAdvisor`'s advice, tagged
+  `Advisor::Rules { reason }`.
+- `AdvisorError`: `MissingApiKey | Timeout | Http(status) | RateLimited | BadJson | Invalid(reason)`.
+- Budget: a timeout on each attempt, plus **one** retry with backoff, only for timeouts, 429 and 5xx.
+- Validation: the response must be JSON matching a typed struct. Every skill must be in the gap, with no duplicates and
+  every gap skill covered or explicitly skipped with a reason. The order must respect the ancestor constraint, and the
+  minutes must be within bounds. Any violation rejects the **whole** response, which then falls back to the rules.
+- Visibility: `paths.advisor` and `fallback_reason` are stored. The UI shows a badge ("Claude" or "Rules: <reason>")
+  and the API returns `produced_by`. A user request never fails because of the LLM.
+- Secrets: the key is read only from `ANTHROPIC_API_KEY`, kept in a type whose `Debug` output is redacted, and never logged or stored.
+- Demo: a dev-only switch that forces a failure (for example a timeout or bad JSON) so the fallback can be shown on video. Its exact name gets fixed in P4 and documented in the README.
+
+## Open decisions (each gets a D-id in the worklog when made)
+
+- The "known well enough" threshold for the gap (P2), and the time-estimate rule (P3).
+- How a role or stack goal picks its target skills: user-picked from the graph, presets, or suggested by the LLM (P1/P4).

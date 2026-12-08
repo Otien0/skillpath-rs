@@ -1,7 +1,10 @@
 # AGENTS.md: skillpath-rs
 
-Hackathon entry for "Go beyond your stack" (Proxify). The brief is `docs/CHALLENGE.md`; the merged checklist is
-`docs/REQUIREMENTS.md`. **Stack: Rust** (distance: far). Deadline: Wed 9 Dec 2026, 09:00 CET. Scope tightly.
+Hackathon entry for "Go beyond your stack" (Proxify). **Stack: Rust** (distance: far). Deadline: Wed 9 Dec 2026,
+09:00 CET. Scope tightly. Read these first:
+- `docs/REQUIREMENTS.md`: the single source of requirements and the submission checklist.
+- `docs/system-design.md`: modules, entities, tables, flow and LLM failure handling (the target design).
+- `docs/PHASES.md`: phases P0–P6 with "done means" criteria and time budgets. **P5 Ship starts by 05:00 CET on 9 Dec.**
 
 ## What we are building
 A service that takes a developer's skills and a goal (a role, a project or a new stack) and returns a personal
@@ -39,7 +42,7 @@ including when an LLM call fails**.
 - Decisions: `.worklog/README.md`, logged in the same commit as their first code. See `.claude/rules/worklog-rules.md`.
 - Secrets only from the environment (`ANTHROPIC_API_KEY`). Never in the repo, logs, DB, or `.env` reads/writes.
 - **README stays true.** Update `README.md` in the same change as each feature it describes. Document only what
-  exists and was run; unbuilt parts stay `TODO (Pn)` (n = capability number). No invented commands, routes or env vars.
+  exists and was run; unbuilt parts stay `TODO (Pn)` (n = phase in `docs/PHASES.md`). No invented commands, routes or env vars.
 - Done means: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` all pass (`/ship-check`).
 - On Windows, Git Bash may lack cargo on `PATH`: prefix commands with `export PATH="$HOME/.cargo/bin:$PATH"`.
   A cold build is heavy; use `-j 2` if a build gets killed.
