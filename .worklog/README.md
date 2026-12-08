@@ -177,7 +177,7 @@ The first command should list the commits for that decision. The second should s
 - **Why:** the prompt reduces drift and the band guarantees a diff shows only real change. One miss doesn't break a
   habit (Lally et al., 2010); spaced practice beats cramming (Cepeda et al., 2006).
 - **Agent's role:** the user asked for the drift fix first; the agent researched, designed and mutation-tested both.
-- **Commits:** `208a52d`
+- **Commits:** `208a52d`, `bbb58a3`
 - **Looking back:** live, a failed replan swapped Claude's estimates for rule defaults; `rule_replan` now keeps them.
 
 ### D11. "Challenge the order": Claude argues for one checked move, and the rules defend the order
