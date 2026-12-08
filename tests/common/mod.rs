@@ -1,13 +1,15 @@
 //! Helpers shared by the integration tests.
 #![allow(dead_code)] // each test crate uses a different subset of these helpers
 
+pub mod claude;
+
 use axum::{
     Router,
     body::Body,
     http::{HeaderMap, Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
-use skillpath::{AppState, Config};
+use skillpath::{AppState, Config, advisor::LlmSettings};
 use tower::ServiceExt;
 
 pub const IN_MEMORY: &str = "sqlite::memory:";
@@ -17,6 +19,8 @@ pub fn config(database_url: &str) -> Config {
         bind_addr: "127.0.0.1:0".parse().unwrap(),
         database_url: database_url.to_owned(),
         skills_path: concat!(env!("CARGO_MANIFEST_DIR"), "/skills.json").into(),
+        // No key: tests never reach the real API, whatever the environment holds.
+        llm: LlmSettings::new(None),
     }
 }
 

@@ -14,7 +14,7 @@ use crate::domain::{
 };
 
 /// Study time is planned in sessions of this many minutes.
-const SESSION: u32 = 30;
+pub(super) const SESSION: u32 = 30;
 /// A broad skill (a graph root, or a custom skill): about 20 hours to get productive,
 /// after Kaufman's "first 20 hours" of deliberate practice.
 const BROAD_SKILL: u32 = 20 * 60;
@@ -32,6 +32,7 @@ pub fn rule_plan(graph: &SkillGraph, goal: &Goal, gap: &Gap) -> Vec<PlannedStep>
             skill: item.skill.clone(),
             est_minutes: estimate(&item.skill, item.current),
             rationale: rationale(graph, goal, item),
+            skip_reason: None,
         })
         .collect()
 }

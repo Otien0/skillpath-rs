@@ -142,7 +142,7 @@ async fn the_profile_page_builds_and_tracks_the_path() {
     for text in [
         "Learning path",
         "v1",
-        "Rules",
+        "Rules: no ANTHROPIC_API_KEY set",
         "Next up:",
         "0 of 3 steps done",
         "Path created",

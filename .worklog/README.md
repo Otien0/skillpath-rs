@@ -177,6 +177,23 @@ The first command should list the commits for that decision. The second should s
 - **Commits:** `2773b14`
 - **Looking back:**
 
+### D9. Advisor: Claude with checked JSON, one bounded retry, rules on any failure, no LLM call under a lock
+
+- **When:** day 5
+- **Area:** agent, domain, data
+- **Context:** P4 needs Claude to personalize the path, and the scoring weighs how it behaves when the call fails.
+- **Options considered:** prose or tool use or structured JSON output; retry by status or every error; call Claude
+  inside the write transaction or before it; drop skippable steps or flag them.
+- **Choice:** structured output (`output_config.format`) parsed into typed structs and checked whole by a pure
+  `check_plan`; one retry for timeouts, 429 and 5xx inside a 45 s budget, honoring `retry-after` and `x-should-retry`;
+  `FallbackAdvisor::advise` returns a plan, not a `Result`; advise first, then save if the gap is unchanged; a
+  `skip_reason` hint, with skipping left to the user. A dev-only switch forces a timeout or bad JSON.
+- **Why:** a schema stops malformed replies and the checker stops wrong ones; an LLM call must not hold SQLite's lock.
+- **Agent's role:** the agent read the Messages API error, retry and structured-output docs and wrote the code and a
+  mock-API test suite. The user asked for P4; there was no key on this machine, so the live call is still untested.
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 
 Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.

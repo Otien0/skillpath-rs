@@ -68,9 +68,9 @@ fn path(id: ProfileId, report: &PathReport) -> Markup {
 fn advisor_badge(advisor: &Advisor) -> Markup {
     html! {
         @match advisor {
-            Advisor::Llm => span.badge.custom title="Planned by the LLM advisor" { "Claude" },
+            Advisor::Llm => span.badge.custom title="Planned by Claude, checked against the gap" { "Claude" },
             Advisor::Rules { reason: None } => span.badge title="Planned by the deterministic rules" { "Rules" },
-            Advisor::Rules { reason: Some(reason) } => span.badge.warn title="The LLM call failed" {
+            Advisor::Rules { reason: Some(reason) } => span.badge.warn title="Claude's plan was not used, so the rules planned this path" {
                 "Rules: " (reason)
             },
         }
@@ -98,6 +98,11 @@ fn step_item(id: ProfileId, step: &PathStep) -> Markup {
                 }
             }
             p.rationale { (step.rationale) }
+            @if let Some(reason) = &step.skip_reason {
+                @if step.status == StepStatus::Todo {
+                    p.skip-hint { strong { "You may be able to skip this: " } (reason) }
+                }
+            }
         }
     }
 }

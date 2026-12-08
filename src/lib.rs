@@ -3,8 +3,10 @@
 //!
 //! The binary in `main.rs` only wires up logging, config and the listener;
 //! everything testable lives in this library crate. Modules (decision D3):
-//! `domain` is pure logic, `store` is persistence, and `http` serves the API and pages.
+//! `domain` is pure logic, `store` is persistence, `advisor` plans paths (Claude, with the
+//! rules as the fallback), and `http` serves the API and pages.
 
+pub mod advisor;
 pub mod config;
 pub mod domain;
 pub mod error;
@@ -20,6 +22,7 @@ use thiserror::Error;
 pub use config::Config;
 pub use error::AppError;
 
+use advisor::{FallbackAdvisor, LlmAdvisor};
 use domain::skill::{GraphError, SkillGraph};
 use store::StoreError;
 
@@ -42,6 +45,8 @@ pub enum InitError {
     Store(#[from] StoreError),
     #[error("could not sync the skill graph into the database")]
     SyncGraph(#[source] StoreError),
+    #[error("could not start the HTTP client for the LLM")]
+    HttpClient(#[source] reqwest::Error),
 }
 
 /// Shared, cheaply cloneable state handed to every handler.
@@ -53,15 +58,16 @@ pub struct AppState {
 struct Inner {
     pool: SqlitePool,
     graph: SkillGraph,
+    advisor: FallbackAdvisor<LlmAdvisor>,
 }
 
 impl AppState {
-    /// Loads the skill graph, opens the database (running migrations) and syncs the
-    /// graph into it.
+    /// Loads the skill graph, opens the database (running migrations), syncs the graph
+    /// into it and sets up the path advisor.
     ///
     /// # Errors
-    /// Returns [`InitError`] if `skills.json` can't be read or parsed, or the database
-    /// can't be opened, migrated or written.
+    /// Returns [`InitError`] if `skills.json` can't be read or parsed, the database can't
+    /// be opened, migrated or written, or the HTTP client can't start.
     pub async fn init(config: &Config) -> Result<Self, InitError> {
         let path = &config.skills_path;
         let json = fs::read_to_string(path).map_err(|source| InitError::ReadSkills {
@@ -79,8 +85,23 @@ impl AppState {
             .map_err(InitError::SyncGraph)?;
         tracing::info!(skills = graph.len(), "skill graph loaded");
 
+        let llm = &config.llm;
+        match (&llm.force_failure, &llm.api_key) {
+            (Some(failure), _) => tracing::warn!(?failure, "LLM calls are forced to fail"),
+            (None, Some(_)) => tracing::info!(model = llm.model, "LLM advisor on"),
+            (None, None) => {
+                tracing::info!("LLM advisor off (no ANTHROPIC_API_KEY); using the rules")
+            }
+        }
+        let advisor =
+            FallbackAdvisor::new(LlmAdvisor::new(llm.clone()).map_err(InitError::HttpClient)?);
+
         Ok(Self {
-            inner: Arc::new(Inner { pool, graph }),
+            inner: Arc::new(Inner {
+                pool,
+                graph,
+                advisor,
+            }),
         })
     }
 
@@ -92,6 +113,11 @@ impl AppState {
     /// The skill graph loaded from `skills.json` at startup.
     pub fn graph(&self) -> &SkillGraph {
         &self.inner.graph
+    }
+
+    /// The path advisor: Claude, falling back to the rules.
+    pub fn advisor(&self) -> &FallbackAdvisor<LlmAdvisor> {
+        &self.inner.advisor
     }
 }
 

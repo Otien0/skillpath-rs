@@ -16,10 +16,12 @@ use axum::{Json, Router, http::StatusCode, routing::get};
 use serde::Serialize;
 use tower_http::{timeout::TimeoutLayer, trace::TraceLayer};
 
-use crate::AppState;
+use crate::{AppState, advisor::LlmSettings};
 
-/// Requests taking longer than this get a 408.
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Requests taking longer than this get a 408. Longer than the LLM advisor's whole budget
+/// ([`LlmSettings::BUDGET`]), so a slow LLM ends in the rule fallback, never in a 408.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+const _: () = assert!(LlmSettings::BUDGET.as_secs() + 10 <= REQUEST_TIMEOUT.as_secs());
 
 pub(crate) fn router() -> Router<AppState> {
     Router::new()

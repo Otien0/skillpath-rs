@@ -46,12 +46,14 @@ extensions can appear in the video.
 - **Done means:** a path shows total time and the next step. Marking a step done moves "next" forward. Removing a gap
   skill produces v2 with a visible diff. Tests cover ordering, carry-over and diff.
 
-## P4: Agent feature + failure handling (capability 5)
+## P4: Agent feature + failure handling (capability 5; done, live key run pending)
 - `PathAdvisor`, `LlmAdvisor` (Claude Messages API) and `RuleAdvisor`, plus the fallback wrapper. Timeout, one retry,
   JSON validation against the gap. The UI badge shows which advisor produced the path. A dev switch forces a failure.
 - **Done means:** with a key, Claude reorders and estimates, flags skips and explains why. Without a key, or when the
   call is forced to fail, the path still appears, marked "Rules: <reason>". Tests cover every `AdvisorError` variant,
   using a stub with no network.
+- Done: D9. Claude plans through structured JSON output, checked against the gap; the fallback, retry and timeout
+  paths run against a local mock of the Messages API. Left: one run with a real key, then tick REQUIREMENTS row 5.
 
 ## P6: Extensions (optional; only if P1 to P4 are done)
 - Candidates, from the brief: "what to skip" from known languages (partly in P4); an agent that argues about the order;

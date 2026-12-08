@@ -81,22 +81,36 @@ one transaction.
    is built on request; after that, changing the gap (or later the advisor) creates version N+1 when the plan differs. Statuses carry over by skill, `progress_events` records `path_changed`,
    and the UI shows the `PathDiff`.
 
-## LLM failure handling (P4; scored)
+## LLM failure handling (P4; scored; decision D9)
 
-- `PathAdvisor::advise(&AdviceRequest) -> Result<Advice, AdvisorError>`. `RuleAdvisor` can't fail.
-  `FallbackAdvisor` calls `LlmAdvisor` and, on **any** error, logs it and returns `RuleAdvisor`'s advice, tagged
-  `Advisor::Rules { reason }`.
-- `AdvisorError`: `MissingApiKey | Timeout | Http(status) | RateLimited | BadJson | Invalid(reason)`.
-- Budget: a timeout on each attempt, plus **one** retry with backoff, only for timeouts, 429 and 5xx.
-- Validation: the response must be JSON matching a typed struct. Every skill must be in the gap, with no duplicates and
-  every gap skill covered or explicitly skipped with a reason. The order must respect the ancestor constraint, and the
-  minutes must be within bounds. Any violation rejects the **whole** response, which then falls back to the rules.
+- `PathAdvisor::advise(&AdviceRequest) -> Result<Advice, AdvisorError>` (declared as `impl Future + Send`).
+  `RuleAdvisor` can't fail. `FallbackAdvisor<P>` calls `LlmAdvisor` and, on **any** error, logs it and returns the rule
+  plan tagged `Advisor::Rules { reason }`. Its own `advise` returns `Advice`, not a `Result`. An empty gap skips the LLM.
+- `AdvisorError`: `MissingApiKey | Timeout | Network | RateLimited | Http(status) | BadJson | Incomplete(stop_reason)
+  | Invalid(PlanViolation)`. `Network` (no connection) and `Incomplete` (a refusal or the token cap) were added in P4.
+- Request: raw HTTP to the Messages API (no official Rust SDK), `anthropic-version: 2026-10-21`, model
+  `claude-opus-5-5` at low effort, the reply schema in `output_config.format`, and server-side refusal fallbacks.
+- Budget: 20 s per attempt, 45 s for everything, under the 60 s request timeout. **One** retry, only for timeouts
+  (including 408), 429 and 5xx; it waits `retry-after` (else 1 s), is skipped if that doesn't fit the budget, and never
+  happens when the reply says `x-should-retry: false`. A refusal, a 4xx or invalid output is never retried.
+- Validation (`domain::path::check_plan`, pure): every skill in the gap, no duplicates, every gap skill present, no
+  skill before a graph ancestor that is in the gap, 30 to 6000 minutes (rounded up to 30-minute sessions), a
+  non-blank rationale and texts under 400 characters. Any violation rejects the **whole** plan.
+- Skips: a step may carry a `skip_reason` (stored in `path_steps.skip_reason`). It is a hint shown in the UI; the
+  step's status stays the developer's call.
+- Transactions: the advisor runs with no transaction open, so an LLM call never holds SQLite's write lock. The save
+  then checks, inside its write transaction, that the gap is unchanged; if not, the rules plan the current gap. A gap
+  change commits first and the replan follows (the path is derived data; a failed or cancelled replan is logged, and
+  the next build catches it up).
 - Visibility: `paths.advisor` and `fallback_reason` are stored. The UI shows a badge ("Claude" or "Rules: <reason>")
-  and the API returns `produced_by`. A user request never fails because of the LLM.
-- Secrets: the key is read only from `ANTHROPIC_API_KEY`, kept in a type whose `Debug` output is redacted, and never logged or stored.
-- Demo: a dev-only switch that forces a failure (for example a timeout or bad JSON) so the fallback can be shown on video. Its exact name gets fixed in P4 and documented in the README.
+  and the API returns `produced_by`.
+- Secrets: the key is read only from `ANTHROPIC_API_KEY` into `ApiKey` (redacted `Debug`, a sensitive header value),
+  never logged or stored. Prompts are not logged.
+- Demo: `SKILLPATH_FORCE_LLM_FAILURE=timeout|bad_json`, dev builds only (a release build refuses to start with it).
+- Tests: a stub per error variant for the fallback, and the real `LlmAdvisor` against a scripted local Messages API
+  (retry, budget, refusal, bad JSON, rule violations, no key, no connection, forced failures).
 
 ## Open decisions (each gets a D-id in the worklog when made)
 
-- None for P3: the gap's "known" threshold is D7, and the time-estimate rule and ordering are D8.
+- None for P3 and P4: the gap's "known" threshold is D7, ordering and estimates are D8, the advisor design is D9.
 - How a role or stack goal picks its target skills: user-picked from the graph, presets, or suggested by the LLM (P1/P4).

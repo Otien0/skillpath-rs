@@ -56,6 +56,7 @@ ol.steps li.done .name, ol.steps li.skipped .name { text-decoration: line-throug
 .actions { margin-left: auto; }
 .status { color: var(--muted); font-size: .85rem; }
 .rationale { margin: .2rem 0 0; color: var(--muted); font-size: .9rem; }
+.skip-hint { margin: .2rem 0 0; font-size: .9rem; color: #7a5200; }
 button.small { margin: 0 0 0 .3rem; padding: .15rem .6rem; font-size: .85rem; }
 details summary { cursor: pointer; font-weight: 600; margin-top: .8rem; }
 ";

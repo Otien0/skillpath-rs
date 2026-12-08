@@ -5,6 +5,7 @@
 //! statuses carry over by skill (from any earlier version, so progress on a skill that left
 //! the path and came back is kept). Only the statuses of the latest version change.
 
+mod check;
 mod diff;
 mod plan;
 
@@ -13,6 +14,7 @@ use std::{collections::HashMap, fmt, str::FromStr};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+pub use check::{MAX_TEXT, PlanViolation, ProposedStep, check_plan};
 pub use diff::{PathDiff, Reestimate};
 pub use plan::{estimate, prerequisite_order, rule_plan};
 
@@ -203,12 +205,15 @@ impl Advisor {
     }
 }
 
-/// A step as an advisor plans it, before it has a status.
+/// A step as an advisor plans it, before it has a status. `skip_reason` is set when the
+/// advisor thinks the developer can skip or skim the step, and says why; skipping stays
+/// the developer's call.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PlannedStep {
     pub skill: Skill,
     pub est_minutes: Minutes,
     pub rationale: String,
+    pub skip_reason: Option<String>,
 }
 
 /// One step of a stored path.
@@ -218,6 +223,7 @@ pub struct PathStep {
     pub est_minutes: Minutes,
     pub status: StepStatus,
     pub rationale: String,
+    pub skip_reason: Option<String>,
 }
 
 /// One version of a profile's learning path. Steps are in learning order.
@@ -230,7 +236,8 @@ pub struct LearningPath {
 
 impl LearningPath {
     /// The version that replaces `previous` with `plan`, or `None` if nothing would change
-    /// (same advisor, same steps in the same order with the same estimates and rationales).
+    /// (same advisor, same steps in the same order with the same estimates, rationales and
+    /// skip hints).
     /// Each step takes its status from `remembered` (the last status of each skill in any
     /// earlier version); a skill never seen before starts as `Todo`.
     pub fn next_version(
@@ -249,6 +256,7 @@ impl LearningPath {
                 skill: step.skill,
                 est_minutes: step.est_minutes,
                 rationale: step.rationale,
+                skip_reason: step.skip_reason,
             })
             .collect();
         Some(Self {
@@ -264,6 +272,7 @@ impl LearningPath {
                 step.skill.id == planned.skill.id
                     && step.est_minutes == planned.est_minutes
                     && step.rationale == planned.rationale
+                    && step.skip_reason == planned.skip_reason
             })
     }
 
@@ -297,6 +306,7 @@ mod tests {
             skill: skill(id, name),
             est_minutes: Minutes::try_from(minutes).unwrap(),
             rationale: format!("learn {name}"),
+            skip_reason: None,
         }
     }
 

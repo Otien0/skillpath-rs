@@ -1,8 +1,8 @@
 //! The `paths`, `path_steps` and `progress_events` tables.
 //!
-//! Saving a version runs inside the caller's [`WriteTx`], so a gap change and the replan
-//! it causes commit together. Setting a status runs in its own write transaction, and
-//! reads that span several statements run in one read transaction.
+//! Saving a version runs inside the caller's [`WriteTx`], so the caller can check the gap
+//! it planned for in the same transaction. Setting a status runs in its own write
+//! transaction, and reads that span several statements run in one read transaction.
 
 use std::collections::HashMap;
 
@@ -31,6 +31,7 @@ struct StepRow {
     est_minutes: i64,
     status: String,
     rationale: String,
+    skip_reason: Option<String>,
 }
 
 /// An event; the skill columns are all `NULL` for `path_changed` (a `LEFT JOIN`).
@@ -55,6 +56,7 @@ impl TryFrom<StepRow> for PathStep {
             est_minutes: Minutes::try_from(minutes).map_err(StoreError::corrupt)?,
             status: row.status.parse().map_err(StoreError::corrupt)?,
             rationale: row.rationale,
+            skip_reason: row.skip_reason,
         })
     }
 }
@@ -169,8 +171,9 @@ pub async fn save_plan(
     .await?;
     for (position, step) in (0_i64..).zip(&path.steps) {
         sqlx::query(
-            "INSERT INTO path_steps (path_id, position, skill_id, est_minutes, status, rationale)
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO path_steps
+                 (path_id, position, skill_id, est_minutes, status, rationale, skip_reason)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(path_id)
         .bind(position)
@@ -178,6 +181,7 @@ pub async fn save_plan(
         .bind(step.est_minutes.get())
         .bind(step.status.as_str())
         .bind(step.rationale.as_str())
+        .bind(step.skip_reason.as_deref())
         .execute(&mut *conn)
         .await?;
     }
@@ -285,7 +289,8 @@ async fn load(conn: &mut SqliteConnection, row: PathRow) -> Result<LearningPath,
     let produced_by =
         Advisor::from_stored(&row.advisor, row.fallback_reason).map_err(StoreError::corrupt)?;
     let steps: Vec<StepRow> = sqlx::query_as(
-        "SELECT s.id, s.name, s.parent_id, s.source, ps.est_minutes, ps.status, ps.rationale
+        "SELECT s.id, s.name, s.parent_id, s.source, ps.est_minutes, ps.status, ps.rationale,
+                ps.skip_reason
          FROM path_steps ps JOIN skills s ON s.id = ps.skill_id
          WHERE ps.path_id = ? ORDER BY ps.position",
     )

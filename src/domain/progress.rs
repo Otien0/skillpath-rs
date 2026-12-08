@@ -210,6 +210,7 @@ mod tests {
             },
             est_minutes: Minutes::try_from(minutes).unwrap(),
             rationale: String::new(),
+            skip_reason: None,
         }
     }
 

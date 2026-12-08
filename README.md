@@ -9,9 +9,10 @@ if the LLM call fails. Built for Proxify's "Go beyond your stack" hackathon.
 
 Demo video: TODO
 
-> **Status:** skill profiles (P1), gap analysis (P2), and the learning path with progress tracking (P3) work end to end
-> in the UI and the API. The LLM advisor (P4) is next. `TODO (Pn)` marks work planned for phase
-> *n* in [docs/PHASES.md](docs/PHASES.md).
+> **Status:** skill profiles (P1), gap analysis (P2), the learning path with progress tracking (P3) and the Claude
+> advisor with its rule fallback (P4) work end to end in the UI and the API. The fallback was run live; the Claude path
+> is tested against a local mock of the Messages API, and a run with a real key is still to do. `TODO (Pn)` marks work
+> planned for phase *n* in [docs/PHASES.md](docs/PHASES.md).
 
 ## Features
 
@@ -21,7 +22,7 @@ Demo video: TODO
 | 2 | Gap analysis: missing skills from the graph, with add/remove | `/profiles/{id}` (gap section) | `GET /api/profiles/{id}/gap`, `POST .../gap/skills`, `DELETE .../gap/skills/{skill_id}` | done |
 | 3 | Learning path: ordered steps with time estimates | `/profiles/{id}` (path section) | `POST /api/profiles/{id}/path`, `GET /api/profiles/{id}/path` | done |
 | 4 | Progress check: done, what's next, path changes (version + diff) | `/profiles/{id}` (path section) | `PUT /api/profiles/{id}/path/steps/{skill_id}`, `GET .../path` | done |
-| 5 | Agent feature: LLM refines the path, with a rule-based fallback | TODO | TODO | TODO (P4) |
+| 5 | Agent feature: Claude personalizes the path, with a rule-based fallback | `/profiles/{id}` (advisor badge, skip hints) | `POST /api/profiles/{id}/path` (`produced_by`, `skip_reason`) | done (live key run pending) |
 
 **Extensions:** none yet (TODO (P6)).
 
@@ -60,10 +61,16 @@ $env:BIND_ADDR = "127.0.0.1:8080"; cargo run
 | `RUST_LOG` | `info` | yes (`tracing` filter, e.g. `info,skillpath=debug`) |
 | `DATABASE_URL` | `sqlite://skillpath.db?mode=rwc` | yes (`sqlite::memory:` for a throwaway database) |
 | `SKILLS_PATH` | `skills.json` | yes (an invalid graph stops startup with an error) |
-| `ANTHROPIC_API_KEY` | none | not read yet: TODO (P4) |
+| `ANTHROPIC_API_KEY` | none | yes (turns the Claude advisor on; a blank value counts as unset) |
+| `SKILLPATH_FORCE_LLM_FAILURE` | none | yes, dev builds only: `timeout` or `bad_json` makes every LLM call fail (refused in release builds) |
 
-**No API key is needed.** The LLM feature isn't built yet. Once it is, running without a key will use the rule-based
-advisor: TODO (P4).
+**No API key is needed.** Without one, the rule-based advisor plans every path and the badge says
+`Rules: no ANTHROPIC_API_KEY set`. With a key (from the [Claude Console](https://platform.claude.com/)), Claude plans
+it. Set the key in your shell, never in a file in the repo:
+
+```powershell
+$env:ANTHROPIC_API_KEY = "<your key>"; cargo run
+```
 
 ## Using it
 
@@ -81,8 +88,9 @@ Below the gap, **Build my learning path** turns it into ordered steps, each with
 The section shows a progress bar, the time done and left, and **Next up**. Each step has **Done** and **Skip** (and
 **Undo** once marked). After the first build, every gap change makes a new **version** when the plan changes: the
 badge shows `v2`, `v3`, ..., step statuses carry over (even for a skill that left the path and came back), and **What changed since vN** lists the steps added, removed,
-moved and re-estimated. **History** lists recent events. The **Rules** badge shows that the deterministic rules made
-the path (the LLM advisor comes in P4).
+moved and re-estimated. **History** lists recent events. A badge says who planned the version: **Claude**, or **Rules: <reason>** when the
+rules stood in (no key, a timeout, a rejected plan, ...). A step Claude thinks you can skip says **You may be able to
+skip this:** and why; skipping stays your call.
 
 **API.** JSON in and out; every error is `{"error": "..."}`.
 
@@ -96,7 +104,7 @@ the path (the LLM advisor comes in P4).
 | `GET /api/profiles/{id}/gap` | the gap: `missing`, `known`, `removed` | 200; 404 |
 | `POST /api/profiles/{id}/gap/skills` | add a skill by name (`{"name": "Docker"}`), or restore a removed one | 200 + gap; 400; 404 |
 | `DELETE /api/profiles/{id}/gap/skills/{skill_id}` | take a skill out of the gap | 200 + gap; 404 unknown profile or skill |
-| `POST /api/profiles/{id}/path` | build the path from the current gap | 201 new version; 200 unchanged; 404 |
+| `POST /api/profiles/{id}/path` | build the path from the current gap (asks Claude; the rules on any failure) | 201 new version; 200 unchanged; 404 |
 | `GET /api/profiles/{id}/path` | the current path: `path`, `next`, `progress`, `changes`, `history` | 200; 404 before the first build |
 | `PUT /api/profiles/{id}/path/steps/{skill_id}` | set a step's status (`{"status": "done"}`, `todo` or `skipped`) | 200 + report; 400; 404 no path or step |
 
@@ -154,14 +162,45 @@ diff leaves out the longest run of steps that kept their order, so moving one st
 
 ## Agent feature and failure handling
 
-TODO (P4). Planned design, from [docs/system-design.md](docs/system-design.md):
-- **What the LLM does:** reorders and estimates steps, flags steps you can skip because you already know a similar
-  language, and explains why.
-- **`PathAdvisor` trait:** an LLM advisor (Claude), with a deterministic rule advisor as the fallback on any failure.
-- **Safeguards:** a per-call timeout, one bounded retry, and validation of the LLM's JSON against the gap. Unknown skills
-  are rejected.
-- **Visibility:** the UI and API show which advisor produced the path.
-- **Simulating a failure:** documented here once built.
+**What Claude does.** Building or replanning a path sends Claude (`claude-opus-5-5`, Messages API) your goal, your
+skills with levels, and the gap in its valid rule order with the rule estimates. Claude returns the plan for *you*:
+the order (within the ancestors-first rule), minutes per step based on what you already know, a one or two sentence
+rationale per step, and a `skip_reason` for steps a skill you know transfers to. The UI shows the **Claude** badge and
+the skip hints; the API returns `produced_by` and `skip_reason`.
+
+**When it fails, you still get a path.** A `PathAdvisor` trait has two implementations, `LlmAdvisor` and the
+deterministic `RuleAdvisor`. `FallbackAdvisor` tries Claude and, on any error, logs it and saves the rule plan tagged
+with the reason, which the badge shows (for example `Rules: Claude timed out`). Its `advise` returns a plan, not a
+`Result`, so an LLM failure can't fail a request. What can go wrong, and what happens:
+
+| Failure | Retried? | Badge reason |
+|---|---|---|
+| No `ANTHROPIC_API_KEY` | no call made | `no ANTHROPIC_API_KEY set` |
+| Attempt over 20 s, or HTTP 408 | once | `Claude timed out` |
+| HTTP 429 | once, after `retry-after` if it fits the budget | `Claude is rate-limiting requests` |
+| HTTP 5xx (including 529 overloaded) | once, unless `x-should-retry: false` | `Claude answered HTTP 500 Internal Server Error` |
+| Other HTTP 4xx (bad key, bad request) | never | `Claude answered HTTP 401 Unauthorized` |
+| No connection | never | `could not reach Claude` |
+| Refusal or token cap (`stop_reason`) | never | `Claude stopped early (refusal)` |
+| Reply not JSON of the schema | never | `Claude's reply was not the expected JSON` |
+| Plan breaks a rule (see below) | never | `Claude's plan broke a rule: Docker is missing` |
+
+**Safeguards.** Each attempt has a 20 s timeout and both attempts share a 45 s budget, below the 60 s request
+timeout. The reply format is a JSON schema sent as `output_config.format`, so the API enforces its shape; the reply
+is then parsed into typed structs and **checked against the gap**: every step a skill in the gap, none twice, none
+missing, no skill before one that groups it in the graph, 30 to 6000 minutes, a non-blank rationale. One violation
+rejects the whole plan. The key is read once at startup into a type whose `Debug` output is redacted; prompts and the
+key are never logged. The Claude call runs before the database write transaction opens, so it never holds SQLite's
+write lock; if the gap changed meanwhile, the rules plan the new gap instead.
+
+**Simulating a failure (for the demo).** In a dev build, start the app with a forced failure and build a path:
+
+```powershell
+$env:SKILLPATH_FORCE_LLM_FAILURE = "timeout"; cargo run    # or "bad_json"
+```
+
+The path appears as usual with the badge `Rules: Claude timed out` (or `Rules: Claude's reply was not the expected
+JSON`, produced by the real reply parser). Without a key, the badge reads `Rules: no ANTHROPIC_API_KEY set`.
 
 ## Architecture
 
@@ -169,18 +208,22 @@ Dependencies point inward to `domain`:
 - `src/domain/`: pure types and rules. `skill.rs` (the `SkillGraph`, built in two passes because `skills.json` lists
   some children before their parents), `profile.rs` (`Level`, `Years`, `SkillName`, `GoalKind`, `NewProfile`),
   `gap.rs` (the pure `analyze` function), `alias.rs` (common names such as "Go" mapped to graph names), `path.rs`
-  (`LearningPath`, versions, statuses) with `path/plan.rs` (order and estimates) and `path/diff.rs`, and
+  (`LearningPath`, versions, statuses) with `path/plan.rs` (order and estimates), `path/check.rs` (checking a
+  proposed plan against the gap) and `path/diff.rs`, and
   `progress.rs` (totals, events, the report).
 - `src/store/`: SQLite via sqlx. Connection and migrations (`store.rs`), graph sync and custom-skill resolution
   (`skills.rs`), profiles (`profiles.rs`), gap adds and removes (`gaps.rs`), path versions, statuses and events
   (`paths.rs`). Plain async functions, no repository traits.
+- `src/advisor/`: the `PathAdvisor` trait, `RuleAdvisor`, `LlmAdvisor` (`llm.rs`: HTTP, timeout, retry;
+  `llm/wire.rs`: prompt, schema, reply parsing; `llm/settings.rs`: key, model, budget) and `FallbackAdvisor`.
 - `src/http/`: thin axum handlers. The flows both share (`flow.rs`), the JSON API (`api.rs`), HTML pages (`pages.rs`)
   and their maud views (`views.rs`, `views/gap.rs`, `views/path.rs`),
   and extractors that turn every bad input into a 400 (`extract.rs`).
-- `src/lib.rs`: `AppState::init` (load graph, open database, sync) and `app()`. `src/main.rs` only wires them up.
-- `migrations/`: numbered SQL migrations, embedded in the binary. `tests/`: integration tests through the router.
+- `src/lib.rs`: `AppState::init` (load graph, open database, sync, set up the advisor) and `app()`. `src/main.rs` only wires them up.
+- `migrations/`: numbered SQL migrations, embedded in the binary. `tests/`: integration tests through the router,
+  plus `llm_advisor.rs`, which runs the real `LlmAdvisor` against a scripted local Messages API (`tests/common/claude.rs`).
 
-Planned: `advisor` (LLM + rules). Full target design: [docs/system-design.md](docs/system-design.md).
+Full target design: [docs/system-design.md](docs/system-design.md).
 
 ## Development
 

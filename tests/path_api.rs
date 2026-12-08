@@ -56,7 +56,8 @@ async fn building_a_path_orders_and_estimates_the_gap() {
     assert_eq!(report["path"]["version"], 1);
     assert_eq!(
         report["path"]["produced_by"],
-        json!({"kind": "rules", "reason": null})
+        json!({"kind": "rules", "reason": "no ANTHROPIC_API_KEY set"}),
+        "without a key the rules plan, and say why"
     );
     assert_eq!(step_names(&report), ["Rust", "SQL", "PostgreSQL"]);
     let minutes: Vec<i64> = report["path"]["steps"]
