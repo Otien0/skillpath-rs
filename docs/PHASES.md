@@ -12,8 +12,8 @@ the phase built, and any decision is logged. Then the user commits.
 |---|---|---|
 | 1 | P0 | Foundation (done) |
 | 2 | P1 | Skill profile + persistence (done) |
-| 3 | P2 | Gap analysis |
-| 4 | P3 | Learning path + progress check |
+| 3 | P2 | Gap analysis (done) |
+| 4 | P3 | Learning path + progress check (done) |
 | 5 | P4 | Agent feature + failure handling |
 | 6 | P6 | Extensions (optional, cut first) |
 | 7 | P5 | Ship |
@@ -39,7 +39,7 @@ extensions can appear in the video.
 - **Done means:** unit tests for ancestors, the known-skill threshold, adds and removes, and custom skills. The UI shows
   the gap and changes when a skill is added or removed.
 
-## P3: Learning path + progress check (capabilities 3 and 4)
+## P3: Learning path + progress check (capabilities 3 and 4; done)
 - Deterministic ordering (ancestors first) and the rule estimate. Versioned `paths`/`path_steps`, written in one
   transaction. Mark done or undone, "what's next", `progress_events`.
 - A change to the profile, gap or advisor creates version N+1, carries statuses over, and shows a `PathDiff` in the UI.

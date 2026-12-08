@@ -131,20 +131,16 @@ The first command should list the commits for that decision. The second should s
 - **Context:** profiles must survive restarts, and skills outside the graph (Rust, Elixir) must work like graph skills.
 - **Options considered:** in-memory state; a JSON file; SQLite via sqlx. For custom skills: a separate table, or
   one `skills` table with a `source` column.
-- **Choice:** SQLite via sqlx 0.9 with only the `sqlite-bundled` feature (the umbrella `sqlite` feature also turns
-  on extension loading). One `skills` table: graph rows upserted at startup in parent-first order (the file lists
-  some children first, and the foreign key is checked per row); unknown names become `custom` rows, unique by
-  `COLLATE NOCASE`, with ids from 1,000,000 so they never collide with graph ids. If the graph later gains a name a
-  user added, sync promotes that row and `ON UPDATE CASCADE` moves profile links with it. Migrations are numbered
-  (`0001_...`), not timestamped, so no dates live in the repo. A small alias table in `domain` maps common names
-  to the graph's spelling ("Go" to "Golang", "Postgres" to "PostgreSQL") before lookup, so they don't become duplicates.
+- **Choice:** sqlx 0.9 with only `sqlite-bundled` (the `sqlite` umbrella adds extension loading). One `skills` table:
+  graph rows upserted parent-first at startup (the file lists some children first); unknown names become `custom`
+  rows, unique by `COLLATE NOCASE`, ids from 1,000,000; sync promotes a custom row the graph later gains (`ON UPDATE
+  CASCADE`). Numbered migrations, so no dates in the repo. Aliases ("Go" to "Golang") map names before lookup.
 - **Why:** zero setup for judges (SQLite is compiled in), real foreign keys and `CHECK`s back the domain rules, and
   one table lets later phases treat both skill kinds alike. Trade-off: SQLite's NOCASE folds ASCII only, so the
   domain uses ASCII case folding too.
-- **Agent's role:** the agent read the sqlx 0.9 changelog and source, and found the bundling and `SqlSafeStr`
-  changes plus the migration filename rule there. The `rust-reviewer` subagent caught that custom ids
-  (max + 1) could collide with future graph ids; the reserved range and promotion came from that review. A smoke test
-  showed "Go" turning into a custom skill (the graph says "Golang"), which led to the alias table.
+- **Agent's role:** the agent read the sqlx 0.9 changelog and source (bundling, `SqlSafeStr`, migration names). The
+  `rust-reviewer` subagent caught that custom ids could collide with future graph ids, which led to the reserved range
+  and promotion. A smoke test showed "Go" becoming a custom skill (the graph says "Golang"), which led to aliases.
 - **Commits:** `fe1a1a2`
 - **Looking back:**
 
@@ -179,10 +175,23 @@ The first command should list the commits for that decision. The second should s
   removed target drops its foundations, and removing an add deletes it.
 - **Why:** gap analysis compares a required level with the current one, so we show both. Storing only overrides keeps
   the gap correct if the graph changes, and ancestors first gives P3 a valid order for free.
-- **Agent's role:** the agent researched the Dreyfus stages and gap-analysis practice, proposed level 3, and wrote the
-  algorithm and tests. The `rust-reviewer` subagent found three edge cases (an added known skill listed twice, foundations
-  kept for a removed target, stale rows after removing an add); all three were fixed with tests. The user asked for P2.
+- **Agent's role:** the agent researched the Dreyfus stages and gap analysis, proposed level 3, and wrote the code and
+  tests. The `rust-reviewer` subagent found three edge cases, all fixed with tests. The user asked for P2.
 - **Commits:** `86c6a72`
+- **Looking back:**
+
+### D8. Path: Kahn order over the gap, "first 20 hours" estimates, a version only when the plan changes
+
+- **When:** day 5
+- **Area:** domain, data, UI
+- **Context:** P3 needs ordered steps with time estimates, progress, and a visible change when the path changes.
+- **Options considered:** order by name or by goal priority; flat or level-based estimates; a new version on every gap
+  change or only when the plan differs; "moved" by position or by relative order.
+- **Choice:** Kahn's algorithm with a min-heap on gap index; 20 hours per broad skill and 10 under a parent, cut by
+  level, in 30-minute sessions; `next_version` returns `None` for an equal plan; "moved" skips the longest kept run.
+- **Why:** goal priority holds wherever prerequisites allow, estimates are explainable, and one moved step is one move.
+- **Agent's role:** the agent researched Kaufman's 20 hours, Kahn's algorithm and list-diff moves, then wrote it all.
+- **Commits:** (fill in after you commit)
 - **Looking back:**
 
 ## Anything else

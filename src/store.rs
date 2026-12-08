@@ -1,16 +1,19 @@
 //! Persistence in SQLite through sqlx (decision D5).
 //!
-//! The store exposes plain `async fn`s that take a pool or a connection; there are no
-//! repository traits (decision D3). Rows are converted into domain types at this boundary,
-//! so nothing outside `store` sees a sqlx type.
+//! The store exposes plain `async fn`s that take a pool (reads, self-contained writes) or a
+//! [`WriteTx`] (writes that must commit together); there are no repository traits
+//! (decision D3). Rows are converted into domain types at this boundary, so nothing
+//! outside `store` sees a sqlx type.
 
 pub mod gaps;
+pub mod paths;
 pub mod profiles;
 pub mod skills;
 
 use std::{error::Error as StdError, str::FromStr, time::Duration};
 
 use sqlx::{
+    Sqlite, SqliteConnection, Transaction,
     migrate::{MigrateError, Migrator},
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions},
 };
@@ -37,6 +40,36 @@ impl StoreError {
     /// Wraps a failed row-to-domain conversion, keeping its cause as the error source.
     pub(crate) fn corrupt(cause: impl Into<Box<dyn StdError + Send + Sync>>) -> Self {
         Self::Corrupt(cause.into())
+    }
+}
+
+/// A write transaction that reads and writes as one unit, for flows such as "change the
+/// gap, then save the replanned path". It starts with `BEGIN IMMEDIATE`, so it takes
+/// SQLite's write lock up front and waits on the busy timeout instead of failing when a
+/// deferred read tries to upgrade. Dropping it without [`WriteTx::commit`] rolls it back.
+///
+/// While it is open, use only this transaction: an in-memory database has one connection.
+pub struct WriteTx(Transaction<'static, Sqlite>);
+
+impl WriteTx {
+    /// Starts a write transaction.
+    ///
+    /// # Errors
+    /// Returns [`StoreError`] if no connection is available or the lock can't be taken.
+    pub async fn begin(pool: &SqlitePool) -> Result<Self, StoreError> {
+        Ok(Self(pool.begin_with("BEGIN IMMEDIATE").await?))
+    }
+
+    /// Commits every write made through this transaction.
+    ///
+    /// # Errors
+    /// Returns [`StoreError`] if the commit fails; nothing is written in that case.
+    pub async fn commit(self) -> Result<(), StoreError> {
+        Ok(self.0.commit().await?)
+    }
+
+    pub(crate) fn conn(&mut self) -> &mut SqliteConnection {
+        &mut self.0
     }
 }
 
@@ -114,8 +147,11 @@ mod tests {
             [
                 "gap_overrides",
                 "goal_targets",
+                "path_steps",
+                "paths",
                 "profile_skills",
                 "profiles",
+                "progress_events",
                 "skills"
             ]
         );

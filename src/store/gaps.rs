@@ -1,9 +1,9 @@
 //! The `gap_overrides` table: the skills a user added to or removed from a profile's gap.
 
-use sqlx::{FromRow, SqlitePool};
+use sqlx::{FromRow, SqliteConnection, SqlitePool};
 
 use super::{
-    StoreError,
+    StoreError, WriteTx,
     skills::{SkillRow, resolve_or_create},
 };
 use crate::domain::{
@@ -38,30 +38,33 @@ pub async fn overrides(
     pool: &SqlitePool,
     profile: ProfileId,
 ) -> Result<Vec<GapOverride>, StoreError> {
-    let rows: Vec<OverrideRow> = sqlx::query_as(
-        "SELECT s.id, s.name, s.parent_id, s.source, o.action
-         FROM gap_overrides o JOIN skills s ON s.id = o.skill_id
-         WHERE o.profile_id = ? ORDER BY s.name",
-    )
-    .bind(profile.get())
-    .fetch_all(pool)
-    .await?;
-    rows.into_iter().map(GapOverride::try_from).collect()
+    let mut conn = pool.acquire().await?;
+    load(&mut conn, profile).await
+}
+
+/// [`overrides`], read inside `tx` so a change and the replan that follows see the same gap.
+///
+/// # Errors
+/// Returns [`StoreError`] on any database failure or an invalid stored row.
+pub async fn overrides_in(
+    tx: &mut WriteTx,
+    profile: ProfileId,
+) -> Result<Vec<GapOverride>, StoreError> {
+    load(tx.conn(), profile).await
 }
 
 /// Adds the skill called `name` to `profile`'s gap, resolving aliases and creating a
-/// custom skill for a name nobody used before, in one transaction. Adding a skill the
-/// user removed earlier puts it back. The profile must exist.
+/// custom skill for a name nobody used before. Adding a skill the user removed earlier
+/// puts it back. The profile must exist.
 ///
 /// # Errors
-/// Returns [`StoreError`] on any database failure; nothing is written in that case.
+/// Returns [`StoreError`] on any database failure.
 pub async fn add(
-    pool: &SqlitePool,
+    tx: &mut WriteTx,
     profile: ProfileId,
     name: &SkillName,
 ) -> Result<Skill, StoreError> {
-    let mut tx = pool.begin().await?;
-    let skill = resolve_or_create(&mut tx, name).await?;
+    let skill = resolve_or_create(tx.conn(), name).await?;
     // A later add or remove for the same skill replaces the earlier one.
     sqlx::query(
         "INSERT INTO gap_overrides (profile_id, skill_id, action) VALUES (?, ?, ?)
@@ -70,9 +73,8 @@ pub async fn add(
     .bind(profile.get())
     .bind(skill.id.get())
     .bind(GapAction::Add.as_str())
-    .execute(&mut *tx)
+    .execute(tx.conn())
     .await?;
-    tx.commit().await?;
     Ok(skill)
 }
 
@@ -82,7 +84,7 @@ pub async fn add(
 /// # Errors
 /// Returns [`StoreError`] on any database failure.
 pub async fn remove(
-    pool: &SqlitePool,
+    tx: &mut WriteTx,
     profile: ProfileId,
     skill: SkillId,
 ) -> Result<bool, StoreError> {
@@ -94,7 +96,7 @@ pub async fn remove(
     .bind(profile.get())
     .bind(GapAction::Remove.as_str())
     .bind(skill.get())
-    .execute(pool)
+    .execute(tx.conn())
     .await?;
     Ok(done.rows_affected() > 0)
 }
@@ -104,16 +106,31 @@ pub async fn remove(
 /// # Errors
 /// Returns [`StoreError`] on any database failure.
 pub async fn clear(
-    pool: &SqlitePool,
+    tx: &mut WriteTx,
     profile: ProfileId,
     skill: SkillId,
 ) -> Result<bool, StoreError> {
     let done = sqlx::query("DELETE FROM gap_overrides WHERE profile_id = ? AND skill_id = ?")
         .bind(profile.get())
         .bind(skill.get())
-        .execute(pool)
+        .execute(tx.conn())
         .await?;
     Ok(done.rows_affected() > 0)
+}
+
+async fn load(
+    conn: &mut SqliteConnection,
+    profile: ProfileId,
+) -> Result<Vec<GapOverride>, StoreError> {
+    let rows: Vec<OverrideRow> = sqlx::query_as(
+        "SELECT s.id, s.name, s.parent_id, s.source, o.action
+         FROM gap_overrides o JOIN skills s ON s.id = o.skill_id
+         WHERE o.profile_id = ? ORDER BY s.name",
+    )
+    .bind(profile.get())
+    .fetch_all(conn)
+    .await?;
+    rows.into_iter().map(GapOverride::try_from).collect()
 }
 
 #[cfg(test)]
@@ -152,10 +169,13 @@ mod tests {
     async fn adds_graph_aliases_and_custom_skills() {
         let (pool, graph) = pool_with_graph().await;
         let id = profile(&pool).await;
-        let k8s = add(&pool, id, &name("k8s")).await.unwrap();
+        let mut tx = WriteTx::begin(&pool).await.unwrap();
+        let k8s = add(&mut tx, id, &name("k8s")).await.unwrap();
         assert_eq!(Some(&k8s), graph.find_by_name("Kubernetes"));
-        let elixir = add(&pool, id, &name("Elixir")).await.unwrap();
+        let elixir = add(&mut tx, id, &name("Elixir")).await.unwrap();
         assert_eq!(elixir.source, SkillSource::Custom);
+        assert_eq!(overrides_in(&mut tx, id).await.unwrap().len(), 2);
+        tx.commit().await.unwrap();
 
         let stored = overrides(&pool, id).await.unwrap();
         let expected = [
@@ -176,13 +196,15 @@ mod tests {
         let (pool, graph) = pool_with_graph().await;
         let id = profile(&pool).await;
         let javascript = graph.find_by_name("JavaScript").unwrap().clone();
-        assert!(remove(&pool, id, javascript.id).await.unwrap());
+        let mut tx = WriteTx::begin(&pool).await.unwrap();
+        assert!(remove(&mut tx, id, javascript.id).await.unwrap());
         assert_eq!(
-            overrides(&pool, id).await.unwrap()[0].action,
+            overrides_in(&mut tx, id).await.unwrap()[0].action,
             GapAction::Remove
         );
+        add(&mut tx, id, &name("javascript")).await.unwrap();
+        tx.commit().await.unwrap();
 
-        add(&pool, id, &name("javascript")).await.unwrap();
         let stored = overrides(&pool, id).await.unwrap();
         assert_eq!(stored.len(), 1);
         assert_eq!(stored[0].action, GapAction::Add);
@@ -192,9 +214,11 @@ mod tests {
     async fn clear_deletes_the_override() {
         let (pool, _) = pool_with_graph().await;
         let id = profile(&pool).await;
-        let docker = add(&pool, id, &name("Docker")).await.unwrap();
-        assert!(clear(&pool, id, docker.id).await.unwrap());
-        assert!(!clear(&pool, id, docker.id).await.unwrap());
+        let mut tx = WriteTx::begin(&pool).await.unwrap();
+        let docker = add(&mut tx, id, &name("Docker")).await.unwrap();
+        assert!(clear(&mut tx, id, docker.id).await.unwrap());
+        assert!(!clear(&mut tx, id, docker.id).await.unwrap());
+        tx.commit().await.unwrap();
         assert!(overrides(&pool, id).await.unwrap().is_empty());
     }
 
@@ -202,7 +226,19 @@ mod tests {
     async fn removing_an_unknown_skill_writes_nothing() {
         let (pool, _) = pool_with_graph().await;
         let id = profile(&pool).await;
-        assert!(!remove(&pool, id, SkillId::new(999_999)).await.unwrap());
+        let mut tx = WriteTx::begin(&pool).await.unwrap();
+        assert!(!remove(&mut tx, id, SkillId::new(999_999)).await.unwrap());
+        tx.commit().await.unwrap();
+        assert!(overrides(&pool, id).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_dropped_transaction_writes_nothing() {
+        let (pool, _) = pool_with_graph().await;
+        let id = profile(&pool).await;
+        let mut tx = WriteTx::begin(&pool).await.unwrap();
+        add(&mut tx, id, &name("Docker")).await.unwrap();
+        drop(tx);
         assert!(overrides(&pool, id).await.unwrap().is_empty());
     }
 }

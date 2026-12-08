@@ -68,6 +68,13 @@ pub fn post_json(uri: &str, json: &str) -> Request<Body> {
         .unwrap()
 }
 
+pub fn put_json(uri: &str, json: &str) -> Request<Body> {
+    Request::put(uri)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json.to_owned()))
+        .unwrap()
+}
+
 pub fn post_form(uri: &str, form: &str) -> Request<Body> {
     Request::post(uri)
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")

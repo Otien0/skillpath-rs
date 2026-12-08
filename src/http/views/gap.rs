@@ -5,8 +5,7 @@ use maud::{Markup, html};
 use super::{level_dots, source_badge};
 use crate::domain::{
     gap::{Gap, GapItem, GapReason},
-    profile::{Level, Profile},
-    skill::{Skill, SkillId},
+    profile::{Goal, Level, Profile},
 };
 
 /// The gap for `profile`, with a remove button per skill, a restore button per removed
@@ -26,7 +25,7 @@ pub(super) fn section(profile: &Profile, gap: &Gap) -> Markup {
                 p { strong { (gap.missing.len()) " skills to learn" } }
                 table {
                     tr { th { "Skill" } th { "Why" } th { "You now" } th {} }
-                    @for item in &gap.missing { (missing_row(item, &profile.goal.targets, &base)) }
+                    @for item in &gap.missing { (missing_row(item, &profile.goal, &base)) }
                 }
             }
             @if !gap.known.is_empty() {
@@ -62,11 +61,11 @@ pub(super) fn section(profile: &Profile, gap: &Gap) -> Markup {
     }
 }
 
-fn missing_row(item: &GapItem, targets: &[Skill], base: &str) -> Markup {
+fn missing_row(item: &GapItem, goal: &Goal, base: &str) -> Markup {
     html! {
         tr {
             td { (item.skill.name) " " (source_badge(&item.skill)) }
-            td { (reason(&item.reason, targets)) }
+            td { (reason(&item.reason, goal)) }
             td {
                 @match item.current {
                     Some(level) => span.dots aria-label={ "level " (level.get()) " of " (Level::MAX) } {
@@ -84,46 +83,14 @@ fn missing_row(item: &GapItem, targets: &[Skill], base: &str) -> Markup {
     }
 }
 
-fn reason(reason: &GapReason, targets: &[Skill]) -> Markup {
+fn reason(reason: &GapReason, goal: &Goal) -> Markup {
     html! {
         @match reason {
             GapReason::Target => span.badge { "goal target" },
             GapReason::Added => span.badge.custom { "added by you" },
             GapReason::Foundation { of } => {
-                span.badge { "foundation" } " for " (target_names(of, targets))
+                span.badge { "foundation" } " for " (goal.target_names(of).join(", "))
             },
         }
-    }
-}
-
-/// The names of the targets `ids` refers to, comma-separated, in goal order.
-fn target_names(ids: &[SkillId], targets: &[Skill]) -> String {
-    targets
-        .iter()
-        .filter(|t| ids.contains(&t.id))
-        .map(|t| t.name.as_str())
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::skill::SkillSource;
-
-    fn skill(id: i64, name: &str) -> Skill {
-        Skill {
-            id: SkillId::new(id),
-            name: name.to_owned(),
-            parent: None,
-            source: SkillSource::Graph,
-        }
-    }
-
-    #[test]
-    fn foundation_reasons_name_their_targets_in_goal_order() {
-        let targets = [skill(9, "React.js"), skill(26, "TypeScript")];
-        let ids = [SkillId::new(26), SkillId::new(9)];
-        assert_eq!(target_names(&ids, &targets), "React.js, TypeScript");
     }
 }

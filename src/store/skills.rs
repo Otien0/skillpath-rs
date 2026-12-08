@@ -12,10 +12,10 @@ use crate::domain::{
 /// A row of `skills`, before conversion into a domain [`Skill`].
 #[derive(Debug, FromRow)]
 pub(crate) struct SkillRow {
-    id: i64,
-    name: String,
-    parent_id: Option<i64>,
-    source: String,
+    pub(super) id: i64,
+    pub(super) name: String,
+    pub(super) parent_id: Option<i64>,
+    pub(super) source: String,
 }
 
 impl TryFrom<SkillRow> for Skill {

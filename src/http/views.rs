@@ -3,11 +3,13 @@
 use maud::{DOCTYPE, Markup, PreEscaped, html};
 
 mod gap;
+mod path;
 
 use super::form::{ProfileForm, SKILL_ROWS};
 use crate::domain::{
     gap::Gap,
     profile::{GoalKind, Level, Profile, ProfileSummary, UserSkill},
+    progress::PathReport,
     skill::{Skill, SkillSource},
 };
 
@@ -41,6 +43,21 @@ form.inline { display: inline; }
 button.link { background: none; color: var(--warn); padding: 0; margin: 0; font-weight: 500; text-decoration: underline; }
 .inline-field { display: flex; gap: .5rem; }
 .inline-field button { margin-top: 0; }
+.badge.warn { border-color: var(--warn); color: var(--warn); }
+.bar { height: .6rem; background: var(--line); border-radius: 999px; overflow: hidden; margin: .4rem 0; }
+.fill { height: 100%; background: var(--accent); }
+.next { background: #eef0ff; border-radius: 8px; padding: .6rem .8rem; }
+.changes { border-left: 3px solid var(--accent); padding: .1rem .9rem; margin: .8rem 0; }
+ol.steps { padding-left: 1.4rem; }
+ol.steps li { padding: .5rem 0; border-bottom: 1px solid var(--line); }
+ol.steps li.done .name, ol.steps li.skipped .name { text-decoration: line-through; color: var(--muted); }
+.step-head { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+.name { font-weight: 600; }
+.actions { margin-left: auto; }
+.status { color: var(--muted); font-size: .85rem; }
+.rationale { margin: .2rem 0 0; color: var(--muted); font-size: .9rem; }
+button.small { margin: 0 0 0 .3rem; padding: .15rem .6rem; font-size: .85rem; }
+details summary { cursor: pointer; font-weight: 600; margin-top: .8rem; }
 ";
 
 /// The page frame shared by every view.
@@ -159,9 +176,14 @@ fn skill_rows(form: &ProfileForm) -> Markup {
     }
 }
 
-/// One profile: experience, goal with target skills, the skills the user has, and the gap.
-/// `skills` feeds the name suggestions of the gap's add form.
-pub(crate) fn profile(profile: &Profile, gap: &Gap, skills: &[Skill]) -> Markup {
+/// One profile: experience, goal with target skills, the skills the user has, the gap, and
+/// the learning path (`report`, if built). `skills` feeds the gap form's name suggestions.
+pub(crate) fn profile(
+    profile: &Profile,
+    gap: &Gap,
+    report: Option<&PathReport>,
+    skills: &[Skill],
+) -> Markup {
     let body = html! {
         section {
             h1 { (profile.name) }
@@ -182,6 +204,7 @@ pub(crate) fn profile(profile: &Profile, gap: &Gap, skills: &[Skill]) -> Markup 
             }
         }
         (gap::section(profile, gap))
+        (path::section(profile.id, report))
         datalist #skill-names { @for skill in skills { option value=(skill.name) {} } }
         p {
             a href="/" { "All profiles" } " · "

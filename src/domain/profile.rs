@@ -8,7 +8,7 @@ use std::{collections::HashSet, fmt};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use super::skill::{Skill, UnknownVariant};
+use super::skill::{Skill, SkillId, UnknownVariant};
 use value::clean_text;
 pub use value::{GoalKind, Level, SkillName, Years};
 
@@ -197,6 +197,17 @@ pub struct Goal {
     pub targets: Vec<Skill>,
 }
 
+impl Goal {
+    /// The names of the targets among `ids`, in goal order.
+    pub fn target_names(&self, ids: &[SkillId]) -> Vec<&str> {
+        self.targets
+            .iter()
+            .filter(|t| ids.contains(&t.id))
+            .map(|t| t.name.as_str())
+            .collect()
+    }
+}
+
 /// A stored skill profile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Profile {
@@ -238,6 +249,27 @@ mod tests {
             level: Level::try_from(level).unwrap(),
             years: Years::default(),
         }
+    }
+
+    #[test]
+    fn target_names_follow_goal_order() {
+        let skill = |id: i64, name: &str| Skill {
+            id: SkillId::new(id),
+            name: name.to_owned(),
+            parent: None,
+            source: crate::domain::skill::SkillSource::Graph,
+        };
+        let goal = Goal {
+            kind: GoalKind::Stack,
+            title: "Web".to_owned(),
+            targets: vec![
+                skill(9, "React.js"),
+                skill(26, "TypeScript"),
+                skill(13, "Docker"),
+            ],
+        };
+        let ids = [SkillId::new(26), SkillId::new(9)];
+        assert_eq!(goal.target_names(&ids), ["React.js", "TypeScript"]);
     }
 
     #[test]

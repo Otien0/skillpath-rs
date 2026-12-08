@@ -18,8 +18,8 @@ learning path they can work through step by step.
 |---|---|---|---|
 | 1 | Skill profile | Store the user's skills, **levels**, **experience** and **goal** (role, project or new stack). | [x] |
 | 2 | Gap analysis | List the skills missing for the goal, **starting from the skill graph** (`skills.json`). Skills can be **added or removed**. | [x] |
-| 3 | Learning path | Show the steps to get the missing skills **and how long they'll take** (the challenge page requires time estimates). | [ ] |
-| 4 | Progress check | Tell when a step is **done**, **what comes next**, and **what happens if the path changes**. | [ ] |
+| 3 | Learning path | Show the steps to get the missing skills **and how long they'll take** (the challenge page requires time estimates). | [x] |
+| 4 | Progress check | Tell when a step is **done**, **what comes next**, and **what happens if the path changes**. | [x] |
 | 5 | Agent feature | An LLM doing **real work** in the service; show how it changes the experience. | [ ] |
 
 ## How it's scored

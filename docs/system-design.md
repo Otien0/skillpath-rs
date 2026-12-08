@@ -38,9 +38,14 @@ in-memory database, with a stub advisor.
 - `Gap { missing: Vec<GapItem>, known: Vec<UserSkill>, removed: Vec<Skill> }`, where
   `GapItem { skill, reason: Target | Foundation { of } | Added, current: Option<Level> }`. Built by the pure
   `domain::gap::analyze(graph, profile, overrides)`; overrides are `GapOverride { skill, action: Add | Remove }`.
-- `LearningPath { version, produced_by: Advisor, steps: Vec<PathStep> }`, with `Advisor = Llm | Rules { reason }`.
-- `PathStep { skill, position, est_minutes, status: Todo | Done | Skipped, rationale }`.
-- `PathDiff { added, removed, moved, re_estimated }`: computed between two versions.
+- `LearningPath { version: Version, produced_by: Advisor, steps: Vec<PathStep> }`, with `Advisor = Llm | Rules { reason }`.
+  `LearningPath::next_version(previous, plan, advisor)` returns `None` when nothing changed.
+- `PathStep { skill, est_minutes: Minutes (30 to 6000), status: Todo | Done | Skipped, rationale }`; the position is the
+  index in `steps`. An advisor's output is `Vec<PlannedStep>` (a step without a status).
+- `PathDiff { from_version, to_version, added, removed, moved, re_estimated }`: computed between two versions;
+  `moved` excludes the longest run of steps that kept their relative order.
+- `PathReport { path, next, progress: Progress, changes: Option<PathDiff>, history: Vec<ProgressEvent> }`: what the
+  API returns and the page shows.
 
 ## Tables (SQLite, `STRICT`; an index on each foreign key)
 
@@ -70,10 +75,10 @@ one transaction.
    custom skills.
 2. **Gap** (P2): start from the targets and add each target's graph ancestors (parents group their children). Then
    subtract the skills the user already knows well enough, apply the user's adds and removes, and return a `Gap`.
-3. **Path** (P3): a deterministic topological order (ancestors before descendants, then by name) with rule-based
-   estimates. The advisor (P4) may then refine the order, estimates, skips and rationale within the constraints.
-4. **Progress** (P3): mark a step done or undone. "Next" is the first step still `Todo`. Changing the profile, the
-   gap or the advisor creates version N+1. Statuses carry over by skill, `progress_events` records `path_changed`,
+3. **Path** (P3): a deterministic topological order (Kahn's algorithm: ancestors before descendants, otherwise gap
+   order, which is the goal's priority) with rule-based estimates (D8). The advisor (P4) may then refine the order, estimates, skips and rationale within the constraints.
+4. **Progress** (P3): mark a step done, skipped or back to do. "Next" is the first step still `Todo`. The first path
+   is built on request; after that, changing the gap (or later the advisor) creates version N+1 when the plan differs. Statuses carry over by skill, `progress_events` records `path_changed`,
    and the UI shows the `PathDiff`.
 
 ## LLM failure handling (P4; scored)
@@ -93,5 +98,5 @@ one transaction.
 
 ## Open decisions (each gets a D-id in the worklog when made)
 
-- The time-estimate rule (P3). (The gap's "known" threshold is decided: level 3 and up, D7.)
+- None for P3: the gap's "known" threshold is D7, and the time-estimate rule and ordering are D8.
 - How a role or stack goal picks its target skills: user-picked from the graph, presets, or suggested by the LLM (P1/P4).

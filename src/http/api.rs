@@ -5,19 +5,20 @@ use axum::{
     extract::State,
     http::{StatusCode, header},
     response::IntoResponse,
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
 };
 
 use super::{
-    add_to_gap,
     extract::{ApiJson, ApiPath},
-    find_profile, gap_of, profile_with_gap, remove_from_gap,
+    flow,
 };
 use crate::{
     AppState,
     domain::{
         gap::{Gap, NewGapSkill},
+        path::StepUpdate,
         profile::{NewProfile, Profile, ProfileId, ProfileSummary},
+        progress::PathReport,
         skill::{Skill, SkillId},
     },
     error::AppError,
@@ -34,6 +35,11 @@ pub(crate) fn router() -> Router<AppState> {
         .route(
             "/api/profiles/{id}/gap/skills/{skill_id}",
             delete(remove_gap_skill),
+        )
+        .route("/api/profiles/{id}/path", get(get_path).post(build_path))
+        .route(
+            "/api/profiles/{id}/path/steps/{skill_id}",
+            put(set_step_status),
         )
 }
 
@@ -68,7 +74,7 @@ async fn get_profile(
     State(state): State<AppState>,
     ApiPath(id): ApiPath<ProfileId>,
 ) -> Result<Json<Profile>, AppError> {
-    find_profile(&state, id).await.map(Json)
+    flow::find_profile(&state, id).await.map(Json)
 }
 
 /// `GET /api/profiles/{id}/gap`: the skills missing for the profile's goal.
@@ -76,19 +82,19 @@ async fn get_gap(
     State(state): State<AppState>,
     ApiPath(id): ApiPath<ProfileId>,
 ) -> Result<Json<Gap>, AppError> {
-    let (_, gap) = profile_with_gap(&state, id).await?;
+    let (_, gap) = flow::profile_with_gap(&state, id).await?;
     Ok(Json(gap))
 }
 
 /// `POST /api/profiles/{id}/gap/skills`: adds a skill by name (a graph name, an alias or a
-/// new custom skill), or puts back one the user removed. Returns the updated gap.
+/// new custom skill), or puts back one the user removed. Returns the updated gap; a path,
+/// if there is one, gets a new version.
 async fn add_gap_skill(
     State(state): State<AppState>,
     ApiPath(id): ApiPath<ProfileId>,
     ApiJson(new): ApiJson<NewGapSkill>,
 ) -> Result<Json<Gap>, AppError> {
-    let profile = add_to_gap(&state, id, &new.name).await?;
-    gap_of(&state, &profile).await.map(Json)
+    flow::add_to_gap(&state, id, &new.name).await.map(Json)
 }
 
 /// `DELETE /api/profiles/{id}/gap/skills/{skill_id}`: takes a skill out of the gap.
@@ -97,6 +103,44 @@ async fn remove_gap_skill(
     State(state): State<AppState>,
     ApiPath((id, skill)): ApiPath<(ProfileId, SkillId)>,
 ) -> Result<Json<Gap>, AppError> {
-    let profile = remove_from_gap(&state, id, skill).await?;
-    gap_of(&state, &profile).await.map(Json)
+    flow::remove_from_gap(&state, id, skill).await.map(Json)
+}
+
+/// `GET /api/profiles/{id}/path`: the current path with progress, the next step, the
+/// changes from the previous version and recent history. 404 before the first build.
+async fn get_path(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<ProfileId>,
+) -> Result<Json<PathReport>, AppError> {
+    flow::find_profile(&state, id).await?;
+    flow::report_of(&state, id)
+        .await?
+        .map(Json)
+        .ok_or_else(|| flow::no_path(id))
+}
+
+/// `POST /api/profiles/{id}/path`: plans the path from the current gap. `201 Created` when
+/// that makes a new version, `200 OK` when the plan is unchanged.
+async fn build_path(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<ProfileId>,
+) -> Result<impl IntoResponse, AppError> {
+    let (status, report) = match flow::build_path(&state, id).await? {
+        flow::Built::Created(report) => (StatusCode::CREATED, report),
+        flow::Built::Unchanged(report) => (StatusCode::OK, report),
+    };
+    let location = format!("/api/profiles/{id}/path");
+    Ok((status, [(header::LOCATION, location)], Json(report)))
+}
+
+/// `PUT /api/profiles/{id}/path/steps/{skill_id}` with `{"status": "done"}` (or `todo`,
+/// `skipped`): sets one step's status in the current path. Returns the updated report.
+async fn set_step_status(
+    State(state): State<AppState>,
+    ApiPath((id, skill)): ApiPath<(ProfileId, SkillId)>,
+    ApiJson(update): ApiJson<StepUpdate>,
+) -> Result<Json<PathReport>, AppError> {
+    flow::set_step(&state, id, skill, update.status)
+        .await
+        .map(Json)
 }

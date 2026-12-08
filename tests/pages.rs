@@ -127,3 +127,61 @@ async fn bad_gap_forms_get_html_errors() {
     assert_eq!(unknown.status, StatusCode::NOT_FOUND);
     assert!(unknown.body.contains("skill 999999 not found"));
 }
+
+#[tokio::test]
+async fn the_profile_page_builds_and_tracks_the_path() {
+    let app = app(IN_MEMORY).await;
+    send(&app, post_form("/profiles", FORM)).await;
+    let page = send(&app, get("/profiles/1")).await.body;
+    assert!(page.contains("Build my learning path"));
+
+    let built = send(&app, post_form("/profiles/1/path", "")).await;
+    assert_eq!(built.status, StatusCode::SEE_OTHER, "{}", built.body);
+    assert_eq!(built.location(), "/profiles/1#path");
+    let page = send(&app, get("/profiles/1")).await.body;
+    for text in [
+        "Learning path",
+        "v1",
+        "Rules",
+        "Next up:",
+        "0 of 3 steps done",
+        "Path created",
+    ] {
+        assert!(page.contains(text), "path section lacks {text:?}");
+    }
+
+    let done = send(&app, post_form("/profiles/1/path/steps/92", "status=done")).await;
+    assert_eq!(done.status, StatusCode::SEE_OTHER, "{}", done.body);
+    let page = send(&app, get("/profiles/1")).await.body;
+    assert!(page.contains("1 of 3 steps done"));
+    assert!(page.contains("Done: SQL"));
+
+    // Removing the PostgreSQL target also drops SQL, the foundation only it needed (D7).
+    send(&app, post_form("/profiles/1/gap/skills/14/remove", "")).await;
+    let page = send(&app, get("/profiles/1")).await.body;
+    for text in [
+        "v2",
+        "What changed since v1",
+        "Removed: </strong>SQL, PostgreSQL",
+    ] {
+        assert!(page.contains(text), "changed path lacks {text:?}");
+    }
+}
+
+#[tokio::test]
+async fn bad_step_forms_get_html_errors() {
+    let app = app(IN_MEMORY).await;
+    send(&app, post_form("/profiles", FORM)).await;
+    let early = send(&app, post_form("/profiles/1/path/steps/92", "status=done")).await;
+    assert_eq!(early.status, StatusCode::NOT_FOUND);
+    assert!(early.body.contains("path for profile 1 not found"));
+
+    send(&app, post_form("/profiles/1/path", "")).await;
+    let bad = send(
+        &app,
+        post_form("/profiles/1/path/steps/92", "status=finished"),
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+    assert!(bad.body.starts_with("<!DOCTYPE html>"));
+}

@@ -1,4 +1,5 @@
-//! HTML pages: the profile list and form, and one page per profile.
+//! HTML pages: the profile list and form, and one page per profile with its gap and path.
+//! Every change is a form post that redirects back to the right section (303).
 
 use axum::{
     Router,
@@ -10,11 +11,12 @@ use axum::{
 use axum_extra::extract::FormRejection;
 use maud::Markup;
 
-use super::{add_to_gap, form::ProfileForm, profile_with_gap, remove_from_gap, views};
+use super::{flow, form::ProfileForm, views};
 use crate::{
     AppState,
     domain::{
         gap::NewGapSkill,
+        path::StepUpdate,
         profile::{NewProfile, ProfileId},
         skill::SkillId,
     },
@@ -31,6 +33,11 @@ pub(crate) fn router() -> Router<AppState> {
         .route(
             "/profiles/{id}/gap/skills/{skill_id}/remove",
             post(remove_gap_skill),
+        )
+        .route("/profiles/{id}/path", post(build_path))
+        .route(
+            "/profiles/{id}/path/steps/{skill_id}",
+            post(set_step_status),
         )
 }
 
@@ -61,9 +68,10 @@ async fn show(
     State(state): State<AppState>,
     PagePath(id): PagePath<ProfileId>,
 ) -> Result<Markup, PageError> {
-    let (profile, gap) = profile_with_gap(&state, id).await?;
+    let (profile, gap) = flow::profile_with_gap(&state, id).await?;
+    let report = flow::report_of(&state, id).await?;
     let skills = store::skills::list(state.pool()).await?;
-    Ok(views::profile(&profile, &gap, &skills))
+    Ok(views::profile(&profile, &gap, report.as_ref(), &skills))
 }
 
 /// Adds a skill to the gap (or restores a removed one), then shows the profile again (303).
@@ -72,8 +80,8 @@ async fn add_gap_skill(
     PagePath(id): PagePath<ProfileId>,
     PageForm(new): PageForm<NewGapSkill>,
 ) -> Result<Redirect, PageError> {
-    add_to_gap(&state, id, &new.name).await?;
-    Ok(back_to_gap(id))
+    flow::add_to_gap(&state, id, &new.name).await?;
+    Ok(back_to(id, "gap"))
 }
 
 /// Takes a skill out of the gap, then shows the profile again (303); 404 for an unknown skill.
@@ -81,12 +89,32 @@ async fn remove_gap_skill(
     State(state): State<AppState>,
     PagePath((id, skill)): PagePath<(ProfileId, SkillId)>,
 ) -> Result<Redirect, PageError> {
-    remove_from_gap(&state, id, skill).await?;
-    Ok(back_to_gap(id))
+    flow::remove_from_gap(&state, id, skill).await?;
+    Ok(back_to(id, "gap"))
 }
 
-fn back_to_gap(id: ProfileId) -> Redirect {
-    Redirect::to(&format!("/profiles/{id}#gap"))
+/// Builds or refreshes the learning path, then shows it (303).
+async fn build_path(
+    State(state): State<AppState>,
+    PagePath(id): PagePath<ProfileId>,
+) -> Result<Redirect, PageError> {
+    flow::build_path(&state, id).await?;
+    Ok(back_to(id, "path"))
+}
+
+/// Marks a step done, skipped or to do again, then shows the path (303).
+async fn set_step_status(
+    State(state): State<AppState>,
+    PagePath((id, skill)): PagePath<(ProfileId, SkillId)>,
+    PageForm(update): PageForm<StepUpdate>,
+) -> Result<Redirect, PageError> {
+    flow::set_step(&state, id, skill, update.status).await?;
+    Ok(back_to(id, "path"))
+}
+
+/// The profile page, scrolled to `section`.
+fn back_to(id: ProfileId, section: &str) -> Redirect {
+    Redirect::to(&format!("/profiles/{id}#{section}"))
 }
 
 async fn render_index(

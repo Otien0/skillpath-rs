@@ -5,5 +5,7 @@
 
 pub mod alias;
 pub mod gap;
+pub mod path;
 pub mod profile;
+pub mod progress;
 pub mod skill;

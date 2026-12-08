@@ -9,7 +9,8 @@ if the LLM call fails. Built for Proxify's "Go beyond your stack" hackathon.
 
 Demo video: TODO
 
-> **Status:** skill profiles (P1) and gap analysis (P2) work end to end in the UI and the API. `TODO (Pn)` marks work planned for phase
+> **Status:** skill profiles (P1), gap analysis (P2), and the learning path with progress tracking (P3) work end to end
+> in the UI and the API. The LLM advisor (P4) is next. `TODO (Pn)` marks work planned for phase
 > *n* in [docs/PHASES.md](docs/PHASES.md).
 
 ## Features
@@ -18,8 +19,8 @@ Demo video: TODO
 |---|---|---|---|---|
 | 1 | Skill profile: skills, level, years of experience, goal | `/` (form), `/profiles/{id}` | `POST /api/profiles`, `GET /api/profiles[/{id}]` | done |
 | 2 | Gap analysis: missing skills from the graph, with add/remove | `/profiles/{id}` (gap section) | `GET /api/profiles/{id}/gap`, `POST .../gap/skills`, `DELETE .../gap/skills/{skill_id}` | done |
-| 3 | Learning path: ordered steps with time estimates | TODO | TODO | TODO (P3) |
-| 4 | Progress check: done, what's next, path changes (version + diff) | TODO | TODO | TODO (P3) |
+| 3 | Learning path: ordered steps with time estimates | `/profiles/{id}` (path section) | `POST /api/profiles/{id}/path`, `GET /api/profiles/{id}/path` | done |
+| 4 | Progress check: done, what's next, path changes (version + diff) | `/profiles/{id}` (path section) | `PUT /api/profiles/{id}/path/steps/{skill_id}`, `GET .../path` | done |
 | 5 | Agent feature: LLM refines the path, with a rule-based fallback | TODO | TODO | TODO (P4) |
 
 **Extensions:** none yet (TODO (P6)).
@@ -76,6 +77,13 @@ there (a goal target, a foundation that groups a target in the graph, or added b
 have it below level 3. Skills you know at level 3 or above are listed as already known. **remove** takes a skill out
 of the gap (it moves to "Removed by you", with **restore**), and the add field puts in any skill, from the graph or new.
 
+Below the gap, **Build my learning path** turns it into ordered steps, each with a time estimate and a one-line reason.
+The section shows a progress bar, the time done and left, and **Next up**. Each step has **Done** and **Skip** (and
+**Undo** once marked). After the first build, every gap change makes a new **version** when the plan changes: the
+badge shows `v2`, `v3`, ..., step statuses carry over (even for a skill that left the path and came back), and **What changed since vN** lists the steps added, removed,
+moved and re-estimated. **History** lists recent events. The **Rules** badge shows that the deterministic rules made
+the path (the LLM advisor comes in P4).
+
 **API.** JSON in and out; every error is `{"error": "..."}`.
 
 | Method and path | Does | Responses |
@@ -88,6 +96,9 @@ of the gap (it moves to "Removed by you", with **restore**), and the add field p
 | `GET /api/profiles/{id}/gap` | the gap: `missing`, `known`, `removed` | 200; 404 |
 | `POST /api/profiles/{id}/gap/skills` | add a skill by name (`{"name": "Docker"}`), or restore a removed one | 200 + gap; 400; 404 |
 | `DELETE /api/profiles/{id}/gap/skills/{skill_id}` | take a skill out of the gap | 200 + gap; 404 unknown profile or skill |
+| `POST /api/profiles/{id}/path` | build the path from the current gap | 201 new version; 200 unchanged; 404 |
+| `GET /api/profiles/{id}/path` | the current path: `path`, `next`, `progress`, `changes`, `history` | 200; 404 before the first build |
+| `PUT /api/profiles/{id}/path/steps/{skill_id}` | set a step's status (`{"status": "done"}`, `todo` or `skipped`) | 200 + report; 400; 404 no path or step |
 
 ```sh
 # bash: create a profile (Rust is not in the graph, so it becomes a custom skill)
@@ -101,6 +112,11 @@ curl http://127.0.0.1:3000/api/skills
 curl http://127.0.0.1:3000/api/profiles/1/gap
 curl -X POST http://127.0.0.1:3000/api/profiles/1/gap/skills -H 'Content-Type: application/json' -d '{"name":"Docker"}'
 curl -X DELETE http://127.0.0.1:3000/api/profiles/1/gap/skills/92
+
+# build the path, mark PostgreSQL (graph id 14) done, then read the report
+curl -X POST http://127.0.0.1:3000/api/profiles/1/path
+curl -X PUT http://127.0.0.1:3000/api/profiles/1/path/steps/14 -H 'Content-Type: application/json' -d '{"status":"done"}'
+curl http://127.0.0.1:3000/api/profiles/1/path
 ```
 
 ```powershell
@@ -111,6 +127,8 @@ Invoke-RestMethod http://127.0.0.1:3000/api/profiles/1
 Invoke-RestMethod http://127.0.0.1:3000/api/profiles/1/gap | ConvertTo-Json -Depth 6
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3000/api/profiles/1/gap/skills -ContentType 'application/json' -Body '{"name":"Docker"}'
 Invoke-RestMethod -Method Delete -Uri http://127.0.0.1:3000/api/profiles/1/gap/skills/92
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3000/api/profiles/1/path | ConvertTo-Json -Depth 8
+Invoke-RestMethod -Method Put -Uri http://127.0.0.1:3000/api/profiles/1/path/steps/14 -ContentType 'application/json' -Body '{"status":"done"}'
 ```
 
 Validation: `level` is 1 to 5, years are 0 to 60, `goal.kind` is `role`, `project` or `stack`, a goal needs at least one
@@ -125,6 +143,14 @@ PostgreSQL. A skill counts as known at level 3 ("competent", the third of the fi
 needs no foundations. Then your removes take skills out (a removed target brings no foundations) and your adds come last, by name;
 adding a skill you already know moves it into the gap, and removing a skill you added simply drops the add. Custom
 skills have no ancestors. The result is deterministic, and every foundation comes before the skills it groups.
+
+How the path is planned (decision D8): the steps follow the gap, reordered only where a graph ancestor must come
+before its descendants (Kahn's algorithm, with ties broken by gap order, so the goal's priority holds). A broad skill
+(a graph root, or a custom skill) is estimated at **20 hours**, after Josh Kaufman's "first 20 hours" of deliberate
+practice; a narrower skill under a parent at **10 hours**. Level 1 cuts that to 75%, level 2 to 50%, and an added
+skill you already know (level 3 or above) to 25%; every estimate is rounded up to 30-minute sessions. Skipped steps
+count toward neither the total nor the time left. A new version is stored only when the plan differs; "moved" in the
+diff leaves out the longest run of steps that kept their order, so moving one step to the front is one move.
 
 ## Agent feature and failure handling
 
@@ -142,10 +168,14 @@ TODO (P4). Planned design, from [docs/system-design.md](docs/system-design.md):
 Dependencies point inward to `domain`:
 - `src/domain/`: pure types and rules. `skill.rs` (the `SkillGraph`, built in two passes because `skills.json` lists
   some children before their parents), `profile.rs` (`Level`, `Years`, `SkillName`, `GoalKind`, `NewProfile`),
-  `gap.rs` (the pure `analyze` function) and `alias.rs` (common names such as "Go" mapped to graph names).
+  `gap.rs` (the pure `analyze` function), `alias.rs` (common names such as "Go" mapped to graph names), `path.rs`
+  (`LearningPath`, versions, statuses) with `path/plan.rs` (order and estimates) and `path/diff.rs`, and
+  `progress.rs` (totals, events, the report).
 - `src/store/`: SQLite via sqlx. Connection and migrations (`store.rs`), graph sync and custom-skill resolution
-  (`skills.rs`), profiles (`profiles.rs`), gap adds and removes (`gaps.rs`). Plain async functions, no repository traits.
-- `src/http/`: thin axum handlers. JSON API (`api.rs`), HTML pages (`pages.rs`) and their maud views (`views.rs`, `views/gap.rs`),
+  (`skills.rs`), profiles (`profiles.rs`), gap adds and removes (`gaps.rs`), path versions, statuses and events
+  (`paths.rs`). Plain async functions, no repository traits.
+- `src/http/`: thin axum handlers. The flows both share (`flow.rs`), the JSON API (`api.rs`), HTML pages (`pages.rs`)
+  and their maud views (`views.rs`, `views/gap.rs`, `views/path.rs`),
   and extractors that turn every bad input into a 400 (`extract.rs`).
 - `src/lib.rs`: `AppState::init` (load graph, open database, sync) and `app()`. `src/main.rs` only wires them up.
 - `migrations/`: numbered SQL migrations, embedded in the binary. `tests/`: integration tests through the router.
