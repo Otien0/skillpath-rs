@@ -35,7 +35,9 @@ in-memory database, with a stub advisor.
 - `Profile { name, years_experience, goal: Goal, skills: Vec<UserSkill> }`.
 - `UserSkill { skill, level: Level (1 to 5, TryFrom<u8>), years }`.
 - `Goal { kind: Role | Project | Stack, title, targets: Vec<SkillId> }`.
-- `Gap { missing: Vec<SkillId>, added: Vec<SkillId>, removed: Vec<SkillId> }`: the computed gap plus the user's adds and removes.
+- `Gap { missing: Vec<GapItem>, known: Vec<UserSkill>, removed: Vec<Skill> }`, where
+  `GapItem { skill, reason: Target | Foundation { of } | Added, current: Option<Level> }`. Built by the pure
+  `domain::gap::analyze(graph, profile, overrides)`; overrides are `GapOverride { skill, action: Add | Remove }`.
 - `LearningPath { version, produced_by: Advisor, steps: Vec<PathStep> }`, with `Advisor = Llm | Rules { reason }`.
 - `PathStep { skill, position, est_minutes, status: Todo | Done | Skipped, rationale }`.
 - `PathDiff { added, removed, moved, re_estimated }`: computed between two versions.
@@ -91,5 +93,5 @@ one transaction.
 
 ## Open decisions (each gets a D-id in the worklog when made)
 
-- The "known well enough" threshold for the gap (P2), and the time-estimate rule (P3).
+- The time-estimate rule (P3). (The gap's "known" threshold is decided: level 3 and up, D7.)
 - How a role or stack goal picks its target skills: user-picked from the graph, presets, or suggested by the LLM (P1/P4).

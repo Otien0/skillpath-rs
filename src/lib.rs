@@ -52,6 +52,7 @@ pub struct AppState {
 
 struct Inner {
     pool: SqlitePool,
+    graph: SkillGraph,
 }
 
 impl AppState {
@@ -79,13 +80,18 @@ impl AppState {
         tracing::info!(skills = graph.len(), "skill graph loaded");
 
         Ok(Self {
-            inner: Arc::new(Inner { pool }),
+            inner: Arc::new(Inner { pool, graph }),
         })
     }
 
     /// The database pool shared by all requests.
     pub fn pool(&self) -> &SqlitePool {
         &self.inner.pool
+    }
+
+    /// The skill graph loaded from `skills.json` at startup.
+    pub fn graph(&self) -> &SkillGraph {
+        &self.inner.graph
     }
 }
 

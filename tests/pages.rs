@@ -82,3 +82,48 @@ async fn a_row_with_a_level_but_no_skill_name_is_reported() {
             .contains("skill row 1 has a level or years but no skill name")
     );
 }
+
+#[tokio::test]
+async fn the_profile_page_shows_the_gap_and_its_changes() {
+    let app = app(IN_MEMORY).await;
+    send(&app, post_form("/profiles", FORM)).await;
+    let page = send(&app, get("/profiles/1")).await.body;
+    for text in [
+        "Gap analysis",
+        "3 skills to learn",
+        "foundation",
+        "PostgreSQL",
+        "new",
+    ] {
+        assert!(page.contains(text), "profile page lacks {text:?}");
+    }
+
+    let added = send(&app, post_form("/profiles/1/gap/skills", "name=Docker")).await;
+    assert_eq!(added.status, StatusCode::SEE_OTHER, "{}", added.body);
+    assert_eq!(added.location(), "/profiles/1#gap");
+    let page = send(&app, get("/profiles/1")).await.body;
+    assert!(page.contains("4 skills to learn"));
+    assert!(page.contains("added by you"));
+
+    let removed = send(&app, post_form("/profiles/1/gap/skills/92/remove", "")).await;
+    assert_eq!(removed.status, StatusCode::SEE_OTHER, "{}", removed.body);
+    let page = send(&app, get("/profiles/1")).await.body;
+    assert!(page.contains("Removed by you"));
+    assert!(page.contains("<s>SQL</s>"));
+    assert!(page.contains("restore"));
+}
+
+#[tokio::test]
+async fn bad_gap_forms_get_html_errors() {
+    let app = app(IN_MEMORY).await;
+    send(&app, post_form("/profiles", FORM)).await;
+
+    let empty = send(&app, post_form("/profiles/1/gap/skills", "name=+")).await;
+    assert_eq!(empty.status, StatusCode::BAD_REQUEST);
+    assert!(empty.body.starts_with("<!DOCTYPE html>"));
+    assert!(empty.body.contains("skill name must not be empty"));
+
+    let unknown = send(&app, post_form("/profiles/1/gap/skills/999999/remove", "")).await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+    assert!(unknown.body.contains("skill 999999 not found"));
+}

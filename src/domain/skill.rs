@@ -208,6 +208,20 @@ impl SkillGraph {
             .and_then(|id| self.skills.get(id))
     }
 
+    /// The graph ancestors of `id`, root first (empty for a root, or for a skill the graph
+    /// doesn't have, such as a custom one). Terminates because `from_raw` rejects cycles.
+    pub fn ancestors(&self, id: SkillId) -> Vec<&Skill> {
+        let mut chain: Vec<&Skill> = std::iter::successors(
+            self.get(id)
+                .and_then(|s| s.parent)
+                .and_then(|p| self.get(p)),
+            |s| s.parent.and_then(|p| self.get(p)),
+        )
+        .collect();
+        chain.reverse();
+        chain
+    }
+
     pub fn len(&self) -> usize {
         self.skills.len()
     }

@@ -10,10 +10,14 @@ use axum::{
 use axum_extra::extract::FormRejection;
 use maud::Markup;
 
-use super::{form::ProfileForm, views};
+use super::{add_to_gap, form::ProfileForm, profile_with_gap, remove_from_gap, views};
 use crate::{
     AppState,
-    domain::profile::{NewProfile, ProfileId},
+    domain::{
+        gap::NewGapSkill,
+        profile::{NewProfile, ProfileId},
+        skill::SkillId,
+    },
     error::AppError,
     store::{self, StoreError},
 };
@@ -23,6 +27,11 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/", get(index))
         .route("/profiles", post(create))
         .route("/profiles/{id}", get(show))
+        .route("/profiles/{id}/gap/skills", post(add_gap_skill))
+        .route(
+            "/profiles/{id}/gap/skills/{skill_id}/remove",
+            post(remove_gap_skill),
+        )
 }
 
 async fn index(State(state): State<AppState>) -> Result<Markup, PageError> {
@@ -52,13 +61,32 @@ async fn show(
     State(state): State<AppState>,
     PagePath(id): PagePath<ProfileId>,
 ) -> Result<Markup, PageError> {
-    let profile = store::profiles::find(state.pool(), id)
-        .await?
-        .ok_or(AppError::NotFound {
-            entity: "profile",
-            id: id.get(),
-        })?;
-    Ok(views::profile(&profile))
+    let (profile, gap) = profile_with_gap(&state, id).await?;
+    let skills = store::skills::list(state.pool()).await?;
+    Ok(views::profile(&profile, &gap, &skills))
+}
+
+/// Adds a skill to the gap (or restores a removed one), then shows the profile again (303).
+async fn add_gap_skill(
+    State(state): State<AppState>,
+    PagePath(id): PagePath<ProfileId>,
+    PageForm(new): PageForm<NewGapSkill>,
+) -> Result<Redirect, PageError> {
+    add_to_gap(&state, id, &new.name).await?;
+    Ok(back_to_gap(id))
+}
+
+/// Takes a skill out of the gap, then shows the profile again (303); 404 for an unknown skill.
+async fn remove_gap_skill(
+    State(state): State<AppState>,
+    PagePath((id, skill)): PagePath<(ProfileId, SkillId)>,
+) -> Result<Redirect, PageError> {
+    remove_from_gap(&state, id, skill).await?;
+    Ok(back_to_gap(id))
+}
+
+fn back_to_gap(id: ProfileId) -> Redirect {
+    Redirect::to(&format!("/profiles/{id}#gap"))
 }
 
 async fn render_index(

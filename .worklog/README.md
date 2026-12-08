@@ -166,6 +166,25 @@ The first command should list the commits for that decision. The second should s
 - **Commits:** `fe1a1a2`
 - **Looking back:**
 
+### D7. Gap: targets plus unknown graph ancestors; "known" means level 3 or above; overrides as upserts
+
+- **When:** day 5
+- **Area:** domain, data
+- **Context:** P2 needs a deterministic gap from the graph, a "known well enough" threshold, and user adds and removes.
+- **Options considered:** threshold level 2, 3 or 4, or years-based; targets only, or targets plus graph ancestors;
+  storing the final gap, or storing only the user's overrides and recomputing.
+- **Choice:** a pure `gap::analyze(graph, profile, overrides)`. Each target pulls in its unknown ancestors, root first;
+  a known target needs none. Known means level 3 ("competent", stage 3 of 5 in the Dreyfus model); weaker skills stay
+  in the gap with their level. `gap_overrides` keeps one add or remove per skill (upsert); adds come last by name, a
+  removed target drops its foundations, and removing an add deletes it.
+- **Why:** gap analysis compares a required level with the current one, so we show both. Storing only overrides keeps
+  the gap correct if the graph changes, and ancestors first gives P3 a valid order for free.
+- **Agent's role:** the agent researched the Dreyfus stages and gap-analysis practice, proposed level 3, and wrote the
+  algorithm and tests. The `rust-reviewer` subagent found three edge cases (an added known skill listed twice, foundations
+  kept for a removed target, stale rows after removing an add); all three were fixed with tests. The user asked for P2.
+- **Commits:** (fill in after you commit)
+- **Looking back:**
+
 ## Anything else
 
 Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.

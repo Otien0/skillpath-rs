@@ -37,6 +37,11 @@ impl Level {
     pub const MIN: u8 = 1;
     pub const MAX: u8 = 5;
 
+    /// Level 3, "competent": the third of the five Dreyfus stages (novice, advanced beginner,
+    /// competent, proficient, expert). From here on, a skill counts as known for the gap
+    /// analysis (decision D7).
+    pub const COMPETENT: Self = Self(3);
+
     pub const fn get(self) -> u8 {
         self.0
     }

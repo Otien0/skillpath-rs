@@ -33,7 +33,7 @@ extensions can appear in the video.
 - **Done means:** a profile with a custom skill (for example Rust) survives a restart. Graph-loading tests cover the
   child-before-parent entries. Bad input (level 7, unknown goal kind) returns 400.
 
-## P2: Gap analysis (capability 2)
+## P2: Gap analysis (capability 2; done)
 - Pure `domain` gap function: targets plus graph ancestors, minus known skills, plus the user's adds and removes.
 - `gap_overrides` table, an API and a UI to add or remove skills from the gap. Log the "known" threshold as a decision.
 - **Done means:** unit tests for ancestors, the known-skill threshold, adds and removes, and custom skills. The UI shows

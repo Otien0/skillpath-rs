@@ -2,8 +2,11 @@
 
 use maud::{DOCTYPE, Markup, PreEscaped, html};
 
+mod gap;
+
 use super::form::{ProfileForm, SKILL_ROWS};
 use crate::domain::{
+    gap::Gap,
     profile::{GoalKind, Level, Profile, ProfileSummary, UserSkill},
     skill::{Skill, SkillSource},
 };
@@ -33,6 +36,11 @@ td, th { text-align: left; padding: .4rem .3rem; border-bottom: 1px solid var(--
 .dots { color: var(--accent); letter-spacing: .1em; }
 .muted { color: var(--muted); }
 ul.plain { padding-left: 1.1rem; }
+h3 { margin: 1rem 0 .4rem; font-size: 1rem; }
+form.inline { display: inline; }
+button.link { background: none; color: var(--warn); padding: 0; margin: 0; font-weight: 500; text-decoration: underline; }
+.inline-field { display: flex; gap: .5rem; }
+.inline-field button { margin-top: 0; }
 ";
 
 /// The page frame shared by every view.
@@ -151,8 +159,9 @@ fn skill_rows(form: &ProfileForm) -> Markup {
     }
 }
 
-/// One profile: experience, goal with target skills, and the skills the user has.
-pub(crate) fn profile(profile: &Profile) -> Markup {
+/// One profile: experience, goal with target skills, the skills the user has, and the gap.
+/// `skills` feeds the name suggestions of the gap's add form.
+pub(crate) fn profile(profile: &Profile, gap: &Gap, skills: &[Skill]) -> Markup {
     let body = html! {
         section {
             h1 { (profile.name) }
@@ -172,7 +181,13 @@ pub(crate) fn profile(profile: &Profile) -> Markup {
                 }
             }
         }
-        p { a href="/" { "All profiles" } " · " a href={ "/api/profiles/" (profile.id) } { "JSON" } }
+        (gap::section(profile, gap))
+        datalist #skill-names { @for skill in skills { option value=(skill.name) {} } }
+        p {
+            a href="/" { "All profiles" } " · "
+            a href={ "/api/profiles/" (profile.id) } { "Profile JSON" } " · "
+            a href={ "/api/profiles/" (profile.id) "/gap" } { "Gap JSON" }
+        }
     };
     layout(&profile.name, &body)
 }

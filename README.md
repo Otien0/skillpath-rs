@@ -9,7 +9,7 @@ if the LLM call fails. Built for Proxify's "Go beyond your stack" hackathon.
 
 Demo video: TODO
 
-> **Status:** skill profiles (P1) work end to end in the UI and the API. `TODO (Pn)` marks work planned for phase
+> **Status:** skill profiles (P1) and gap analysis (P2) work end to end in the UI and the API. `TODO (Pn)` marks work planned for phase
 > *n* in [docs/PHASES.md](docs/PHASES.md).
 
 ## Features
@@ -17,7 +17,7 @@ Demo video: TODO
 | # | Capability | UI | API | Status |
 |---|---|---|---|---|
 | 1 | Skill profile: skills, level, years of experience, goal | `/` (form), `/profiles/{id}` | `POST /api/profiles`, `GET /api/profiles[/{id}]` | done |
-| 2 | Gap analysis: missing skills from the graph, with add/remove | TODO | TODO | TODO (P2) |
+| 2 | Gap analysis: missing skills from the graph, with add/remove | `/profiles/{id}` (gap section) | `GET /api/profiles/{id}/gap`, `POST .../gap/skills`, `DELETE .../gap/skills/{skill_id}` | done |
 | 3 | Learning path: ordered steps with time estimates | TODO | TODO | TODO (P3) |
 | 4 | Progress check: done, what's next, path changes (version + diff) | TODO | TODO | TODO (P3) |
 | 5 | Agent feature: LLM refines the path, with a rule-based fallback | TODO | TODO | TODO (P4) |
@@ -71,6 +71,11 @@ or stack, plus a title) and comma-separated target skills, then up to six skills
 (1 to 5) and years. Skill names autocomplete from the graph; any name not in the graph (Rust, for example) becomes a
 **custom** skill, marked as such on the profile page. Mistakes re-show the form with the error and your input kept.
 
+The profile page also shows the **gap analysis**: the skills still missing for the goal. Each row says why the skill is
+there (a goal target, a foundation that groups a target in the graph, or added by you) and your current level if you
+have it below level 3. Skills you know at level 3 or above are listed as already known. **remove** takes a skill out
+of the gap (it moves to "Removed by you", with **restore**), and the add field puts in any skill, from the graph or new.
+
 **API.** JSON in and out; every error is `{"error": "..."}`.
 
 | Method and path | Does | Responses |
@@ -80,6 +85,9 @@ or stack, plus a title) and comma-separated target skills, then up to six skills
 | `GET /api/profiles` | profiles in short form | 200 |
 | `POST /api/profiles` | create a profile | 201 + `Location`; 400 bad input; 415 not JSON |
 | `GET /api/profiles/{id}` | one profile with skills and goal | 200; 404; 400 bad id |
+| `GET /api/profiles/{id}/gap` | the gap: `missing`, `known`, `removed` | 200; 404 |
+| `POST /api/profiles/{id}/gap/skills` | add a skill by name (`{"name": "Docker"}`), or restore a removed one | 200 + gap; 400; 404 |
+| `DELETE /api/profiles/{id}/gap/skills/{skill_id}` | take a skill out of the gap | 200 + gap; 404 unknown profile or skill |
 
 ```sh
 # bash: create a profile (Rust is not in the graph, so it becomes a custom skill)
@@ -88,6 +96,11 @@ curl -i -X POST http://127.0.0.1:3000/api/profiles -H 'Content-Type: application
 
 curl http://127.0.0.1:3000/api/profiles/1
 curl http://127.0.0.1:3000/api/skills
+
+# the gap, then add Docker and remove SQL (graph id 92) from it
+curl http://127.0.0.1:3000/api/profiles/1/gap
+curl -X POST http://127.0.0.1:3000/api/profiles/1/gap/skills -H 'Content-Type: application/json' -d '{"name":"Docker"}'
+curl -X DELETE http://127.0.0.1:3000/api/profiles/1/gap/skills/92
 ```
 
 ```powershell
@@ -95,6 +108,9 @@ curl http://127.0.0.1:3000/api/skills
 $body = '{"name":"Ada","years_experience":6,"goal":{"kind":"stack","title":"Rust backend","targets":["Rust","PostgreSQL"]},"skills":[{"name":"Go","level":4,"years":3}]}'
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3000/api/profiles -ContentType 'application/json' -Body $body
 Invoke-RestMethod http://127.0.0.1:3000/api/profiles/1
+Invoke-RestMethod http://127.0.0.1:3000/api/profiles/1/gap | ConvertTo-Json -Depth 6
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3000/api/profiles/1/gap/skills -ContentType 'application/json' -Body '{"name":"Docker"}'
+Invoke-RestMethod -Method Delete -Uri http://127.0.0.1:3000/api/profiles/1/gap/skills/92
 ```
 
 Validation: `level` is 1 to 5, years are 0 to 60, `goal.kind` is `role`, `project` or `stack`, a goal needs at least one
@@ -102,6 +118,13 @@ target, a skill or target may not appear twice (ignoring case), and unknown fiel
 the graph ignoring case, and common aliases map to the graph's spelling (`Go` is stored as `Golang`, `Postgres` as
 `PostgreSQL`, `k8s` as `Kubernetes`); any other name becomes a custom skill. A level of 7, for
 example, returns 400 with `skills[0].level: level must be 1 to 5, got 7`.
+
+How the gap is computed (decision D7): start from the goal's targets; before each target, add its graph ancestors
+that you don't know yet (root first), since a parent groups its children; for Ada above that puts SQL before
+PostgreSQL. A skill counts as known at level 3 ("competent", the third of the five Dreyfus stages), and a known target
+needs no foundations. Then your removes take skills out (a removed target brings no foundations) and your adds come last, by name;
+adding a skill you already know moves it into the gap, and removing a skill you added simply drops the add. Custom
+skills have no ancestors. The result is deterministic, and every foundation comes before the skills it groups.
 
 ## Agent feature and failure handling
 
@@ -118,10 +141,11 @@ TODO (P4). Planned design, from [docs/system-design.md](docs/system-design.md):
 
 Dependencies point inward to `domain`:
 - `src/domain/`: pure types and rules. `skill.rs` (the `SkillGraph`, built in two passes because `skills.json` lists
-  some children before their parents) and `profile.rs` (`Level`, `Years`, `SkillName`, `GoalKind`, `NewProfile`).
+  some children before their parents), `profile.rs` (`Level`, `Years`, `SkillName`, `GoalKind`, `NewProfile`),
+  `gap.rs` (the pure `analyze` function) and `alias.rs` (common names such as "Go" mapped to graph names).
 - `src/store/`: SQLite via sqlx. Connection and migrations (`store.rs`), graph sync and custom-skill resolution
-  (`skills.rs`), profiles (`profiles.rs`). Plain async functions, no repository traits.
-- `src/http/`: thin axum handlers. JSON API (`api.rs`), HTML pages (`pages.rs`) and their maud views (`views.rs`),
+  (`skills.rs`), profiles (`profiles.rs`), gap adds and removes (`gaps.rs`). Plain async functions, no repository traits.
+- `src/http/`: thin axum handlers. JSON API (`api.rs`), HTML pages (`pages.rs`) and their maud views (`views.rs`, `views/gap.rs`),
   and extractors that turn every bad input into a 400 (`extract.rs`).
 - `src/lib.rs`: `AppState::init` (load graph, open database, sync) and `app()`. `src/main.rs` only wires them up.
 - `migrations/`: numbered SQL migrations, embedded in the binary. `tests/`: integration tests through the router.

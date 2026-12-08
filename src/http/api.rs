@@ -5,15 +5,20 @@ use axum::{
     extract::State,
     http::{StatusCode, header},
     response::IntoResponse,
-    routing::get,
+    routing::{delete, get, post},
 };
 
-use super::extract::{ApiJson, ApiPath};
+use super::{
+    add_to_gap,
+    extract::{ApiJson, ApiPath},
+    find_profile, gap_of, profile_with_gap, remove_from_gap,
+};
 use crate::{
     AppState,
     domain::{
+        gap::{Gap, NewGapSkill},
         profile::{NewProfile, Profile, ProfileId, ProfileSummary},
-        skill::Skill,
+        skill::{Skill, SkillId},
     },
     error::AppError,
     store,
@@ -24,6 +29,12 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/api/skills", get(list_skills))
         .route("/api/profiles", get(list_profiles).post(create_profile))
         .route("/api/profiles/{id}", get(get_profile))
+        .route("/api/profiles/{id}/gap", get(get_gap))
+        .route("/api/profiles/{id}/gap/skills", post(add_gap_skill))
+        .route(
+            "/api/profiles/{id}/gap/skills/{skill_id}",
+            delete(remove_gap_skill),
+        )
 }
 
 /// `GET /api/skills`: every graph and custom skill, by name.
@@ -57,11 +68,35 @@ async fn get_profile(
     State(state): State<AppState>,
     ApiPath(id): ApiPath<ProfileId>,
 ) -> Result<Json<Profile>, AppError> {
-    store::profiles::find(state.pool(), id)
-        .await?
-        .map(Json)
-        .ok_or(AppError::NotFound {
-            entity: "profile",
-            id: id.get(),
-        })
+    find_profile(&state, id).await.map(Json)
+}
+
+/// `GET /api/profiles/{id}/gap`: the skills missing for the profile's goal.
+async fn get_gap(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<ProfileId>,
+) -> Result<Json<Gap>, AppError> {
+    let (_, gap) = profile_with_gap(&state, id).await?;
+    Ok(Json(gap))
+}
+
+/// `POST /api/profiles/{id}/gap/skills`: adds a skill by name (a graph name, an alias or a
+/// new custom skill), or puts back one the user removed. Returns the updated gap.
+async fn add_gap_skill(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<ProfileId>,
+    ApiJson(new): ApiJson<NewGapSkill>,
+) -> Result<Json<Gap>, AppError> {
+    let profile = add_to_gap(&state, id, &new.name).await?;
+    gap_of(&state, &profile).await.map(Json)
+}
+
+/// `DELETE /api/profiles/{id}/gap/skills/{skill_id}`: takes a skill out of the gap.
+/// Returns the updated gap, or 404 for an unknown profile or skill.
+async fn remove_gap_skill(
+    State(state): State<AppState>,
+    ApiPath((id, skill)): ApiPath<(ProfileId, SkillId)>,
+) -> Result<Json<Gap>, AppError> {
+    let profile = remove_from_gap(&state, id, skill).await?;
+    gap_of(&state, &profile).await.map(Json)
 }

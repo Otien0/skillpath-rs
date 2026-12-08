@@ -4,5 +4,6 @@
 //! modules depend on this module, never the other way round.
 
 pub mod alias;
+pub mod gap;
 pub mod profile;
 pub mod skill;

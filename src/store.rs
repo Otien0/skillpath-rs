@@ -4,6 +4,7 @@
 //! repository traits (decision D3). Rows are converted into domain types at this boundary,
 //! so nothing outside `store` sees a sqlx type.
 
+pub mod gaps;
 pub mod profiles;
 pub mod skills;
 
@@ -110,7 +111,13 @@ mod tests {
         .unwrap();
         assert_eq!(
             tables,
-            ["goal_targets", "profile_skills", "profiles", "skills"]
+            [
+                "gap_overrides",
+                "goal_targets",
+                "profile_skills",
+                "profiles",
+                "skills"
+            ]
         );
     }
 }
