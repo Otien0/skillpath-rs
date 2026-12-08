@@ -55,7 +55,7 @@ The first command should list the commits for that decision. The second should s
   Trade-off: runtime-checked queries. Lints: `unsafe_code = forbid`; `unwrap` and `expect` warn outside tests.
 - **Agent's role:** I chose Rust. The agent scaffolded current versions and caught reqwest 0.13's TLS feature rename.
 - **Commits:** `696e234`
-- **Looking back:**
+- **Looking back:** held up: the lib/bin split let integration tests drive the real router on in-memory SQLite.
 
 ### D2. Agent config in-repo: AGENTS.md, path-scoped rules, enforcing hooks, skills and a reviewer
 
@@ -68,7 +68,7 @@ The first command should list the commits for that decision. The second should s
 - **Why:** scoped rules load only when needed and hooks are deterministic. Trade-off: regex guards are heuristic.
 - **Agent's role:** I set the structure. The agent wrote the files, tested each hook both ways, found Git Bash lacks cargo.
 - **Commits:** `234ac7e`, `87044c9`
-- **Looking back:**
+- **Looking back:** worth it: the reviewer caught real bugs before commits (replan churn, a silent fallback).
 
 ### D3. Code shape: four modules, traits only for real variation, size limits, no dashes
 
@@ -81,7 +81,7 @@ The first command should list the commits for that decision. The second should s
 - **Why:** fewer abstractions read as idiomatic Rust; the one trait has a real job. Trade-off: store tests use SQLite.
 - **Agent's role:** I set the rules. The agent wired them into hooks and `/ship-check`; the lint fires at 61 lines, not 60.
 - **Commits:** `f6fbdd2`
-- **Looking back:**
+- **Looking back:** held: the 400-line rule forced two splits (`wire.rs`, `flow.rs`) that made clearer modules.
 
 ### D4. Server-rendered HTML with maud
 
@@ -93,7 +93,7 @@ The first command should list the commits for that decision. The second should s
 - **Why:** type-checked, escaped markup and no template files; `Markup` is an axum response. Trade-off: small views.
 - **Agent's role:** the agent compared the maud and askama docs and confirmed the `axum-core` match before choosing.
 - **Commits:** `fe1a1a2`
-- **Looking back:**
+- **Looking back:** right call: no JavaScript, and every form posts and redirects, so `oneshot` tests cover each page.
 
 ### D5. Persistence: bundled SQLite, graph synced parents first, custom skills by case-insensitive name
 
@@ -108,7 +108,7 @@ The first command should list the commits for that decision. The second should s
 - **Agent's role:** the agent read the sqlx 0.9 changelog and source. The reviewer caught custom ids that could collide
   with graph ids (hence the reserved range); a smoke test showed "Go" turning custom (hence the aliases).
 - **Commits:** `fe1a1a2`
-- **Looking back:**
+- **Looking back:** held up; the aliases mattered more than expected (a smoke test turned "Go" into a custom skill).
 
 ### D6. Parse input into domain types at the edge; every bad input is a 400
 
@@ -121,7 +121,7 @@ The first command should list the commits for that decision. The second should s
 - **Why:** parse, don't validate: a `NewProfile` is valid once it exists, for the API and the form alike.
 - **Agent's role:** the agent confirmed the 422 default in axum's source and used the documented derive pattern.
 - **Commits:** `fe1a1a2`
-- **Looking back:**
+- **Looking back:** held: every bad input is a 400 with one JSON shape, and the form reuses the API's constructors.
 
 ### D7. Gap: targets plus unknown graph ancestors; "known" means level 3 or above; overrides as upserts
 
@@ -136,7 +136,7 @@ The first command should list the commits for that decision. The second should s
   the gap correct if the graph changes, and ancestors first gives P3 a valid order for free.
 - **Agent's role:** the agent researched the Dreyfus stages and proposed level 3; the reviewer found three edge cases.
 - **Commits:** `86c6a72`
-- **Looking back:**
+- **Looking back:** held; storing overrides, not the gap, keeps the gap a pure function of profile, overrides and graph.
 
 ### D8. Path: Kahn order over the gap, "first 20 hours" estimates, a version only when the plan changes
 
@@ -149,7 +149,7 @@ The first command should list the commits for that decision. The second should s
 - **Why:** goal priority holds wherever prerequisites allow, estimates are explainable, and one moved step is one move.
 - **Agent's role:** the agent researched Kaufman's 20 hours, Kahn's algorithm and list-diff moves, then wrote it all.
 - **Commits:** `2773b14`
-- **Looking back:**
+- **Looking back:** mostly held; `next_version` later had to drop a fallback's copy of an unchanged plan.
 
 ### D9. Advisor: Claude with checked JSON, one bounded retry, rules on any failure, no LLM call under a lock
 
@@ -162,8 +162,8 @@ The first command should list the commits for that decision. The second should s
   plan, never a `Result`; advise, then save if the gap is unchanged; a `skip_reason` hint; a dev switch forces failures.
 - **Why:** a schema stops malformed replies and the checker stops wrong ones; an LLM call must not hold SQLite's lock.
 - **Agent's role:** the agent wrote it from the API docs; the user had it retry dropped connections and test the race.
-- **Commits:** `24b847d`, `f51e036`
-- **Looking back:**
+- **Commits:** `24b847d`, `f51e036`, `ebd364c`
+- **Looking back:** the final review found a silent failed rebuild and a move race; both are fixed and tested.
 
 ### D10. Extensions: steady replans (Claude sees its last plan, plus a deadband) and daily practice
 
@@ -192,7 +192,7 @@ The first command should list the commits for that decision. The second should s
   defending the order with the reason on the badge, like every other LLM call here.
 - **Agent's role:** the user asked for it after P6; the agent designed, built and mutation-tested it.
 - **Commits:** `3940c4b`
-- **Looking back:**
+- **Looking back:** Claude often defends a sound order, which is honest; a poor order gets a move it can justify.
 
 ## Anything else
 
