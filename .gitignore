@@ -30,3 +30,6 @@ rustc-ice-*.txt
 *.db
 *.db-shm
 *.db-wal
+
+# Claude Code personal settings
+.claude/settings.local.json

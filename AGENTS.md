@@ -1,0 +1,50 @@
+# AGENTS.md: skillpath-rs
+
+Hackathon entry for "Go beyond your stack" (Proxify). The brief is `docs/CHALLENGE.md`; the merged checklist is
+`docs/REQUIREMENTS.md`. **Stack: Rust** (distance: far). Deadline: Wed 9 Dec 2026, 09:00 CET. Scope tightly.
+
+## What we are building
+A service that takes a developer's skills and a goal (a role, a project or a new stack) and returns a personal
+learning path to work through step by step. The demo video (3 minutes or less) must show all five working:
+1. **Skill profile**: skills, level, years of experience, goal.
+2. **Gap analysis**: missing skills for the goal, starting from `skills.json`; the user can add or remove skills.
+3. **Learning path**: ordered steps with time estimates.
+4. **Progress check**: mark a step done, show what's next, and what happens when the path changes (new version + diff).
+5. **Agent feature**: an LLM doing real work.
+
+Scoring: the five capabilities working, then **how idiomatic the Rust is**, then **how well the agent feature works,
+including when an LLM call fails**.
+
+## Facts about skills.json (checked)
+- 100 skills `{id, name, parent_id}`, 40 roots, unique ids and names, no dangling parents, max depth 2.
+- Not topologically ordered (Jira and Microsoft Power Platform come before their parents): load everything, then link.
+- `parent_id` means "is grouped under", not a strict prerequisite (Kotlin sits under Android).
+- **Rust and Elixir are NOT in the graph.** Custom skills (gap "add") are required.
+
+## Architecture
+- `axum` 0.8 + `tokio`, `sqlx` with SQLite (one file, embedded migrations), `thiserror`, `reqwest` for the LLM,
+  a small server-rendered HTML UI plus a JSON API. All logic in the library crate; `main.rs` only wires things up.
+- Module layout: `domain/` (pure types and algorithms, no I/O), `db/` (sqlx), `http/` (axum handlers and HTML),
+  `advisor/` (LLM and rule-based advisors). Dependencies point inward: `http`, `db` and `advisor` depend on `domain`.
+- Entities: `Skill` (graph | custom), `Profile`, `UserSkill` (level 1–5, years), `Goal` enum (Role / Project / Stack +
+  target skills), `Gap`, `LearningPath` (versioned), `PathStep` (skill, order, est_minutes, status, rationale), `ProgressEvent`.
+- Gap and ordering are deterministic and unit-tested (topological: ancestors before descendants).
+- Agent feature: `PathAdvisor` trait, with `LlmAdvisor` (Claude) and `RuleAdvisor` (deterministic fallback). The UI
+  always shows which advisor produced the path. Details: `.claude/rules/llm-rules.md`.
+
+## House rules
+- **Git is the user's job.** Never `git add`, `commit` or `push`. When a task is done, hand over a commit message
+  (with `Decision: Dn` trailers) and nothing else. **No `Co-Authored-By` or other AI attribution lines.**
+- History is never rewritten: no squash, rebase, amend, force-push or `reset --hard` (enforced by a hook).
+- Decisions: `.worklog/README.md`, logged in the same commit as their first code. See `.claude/rules/worklog-rules.md`.
+- Secrets only from the environment (`ANTHROPIC_API_KEY`). Never in the repo, logs, DB, or `.env` reads/writes.
+- Done means: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` all pass (`/ship-check`).
+- On Windows, Git Bash may lack cargo on `PATH`: prefix commands with `export PATH="$HOME/.cargo/bin:$PATH"`.
+  A cold build is heavy; use `-j 2` if a build gets killed.
+
+## Agent config map
+- `.claude/rules/`: Rust, axum, sqlx, LLM and worklog rules (path-scoped, load when matching files are touched).
+- `.claude/skills/`: `add-endpoint`, `add-migration`, `ship-check`.
+- `.claude/agents/rust-reviewer.md`: idiomatic-Rust review before handing over a commit message.
+- `.claude/hooks/`: `guard-bash` (history rewrites, `.env` reads), `guard-secrets` (secret writes),
+  `cargo-check` (fmt + check after every `.rs` edit).

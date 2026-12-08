@@ -63,6 +63,30 @@ The first command should list the commits for that decision. The second should s
 - **Agent's role:** I chose Rust and the overall plan (CLAUDE.md). The agent scaffolded the crate and picked
   current crate versions via `cargo add`. It found that reqwest 0.13 renamed `rustls-tls` (now the default
   TLS backend) and deduplicated the `target` ignore rule cargo appended.
+- **Commits:** `696e234`
+- **Looking back:**
+
+### D2. Agent config in-repo: AGENTS.md, path-scoped rules, enforcing hooks, skills and a reviewer
+
+- **When:** day 5
+- **Area:** agent setup, tooling
+- **Context:** I'm working in an unfamiliar stack against a deadline, and judges score idiomatic Rust. I need the agent to
+  write idiomatic Rust by default, and some rules can't depend on the agent remembering them: the git history must stay
+  intact and secrets must stay out of the repo.
+- **Options considered:** one big CLAUDE.md with every rule; rules only, with no enforcement; AGENTS.md as the single
+  source (tool-neutral), with `CLAUDE.md` = `@AGENTS.md`, rules in `.claude/rules/` scoped by `paths:`, and hooks for the
+  non-negotiables.
+- **Choice:** the third option. Hooks are Node scripts (`guard-bash`, `guard-secrets`, `cargo-check`) that block with
+  exit code 2. Rules for Rust, axum, sqlx, LLM and the worklog. Skills `add-endpoint`, `add-migration`, `ship-check`, and a
+  read-only `rust-reviewer` subagent. `git add`/`commit`/`push` need approval; I commit by hand.
+- **Why:** path-scoped rules load only when matching files are touched, which keeps context small. Hooks are
+  deterministic, while prompts are not. Node runs the same in Git Bash and PowerShell on Windows. Trade-offs: the regex
+  guards are heuristic and can be bypassed, and `cargo check` after each `.rs` edit costs a few seconds.
+- **Agent's role:** I set the structure and constraints (the file list, Rust-specific, written fresh). The agent read
+  the current Claude Code docs (hooks, skills, sub-agents, memory, permissions), and checked axum 0.8, tower-http and sqlx
+  details (`/{id}` routes, `TimeoutLayer::with_status_code`, sqlx's defaults for foreign keys and WAL).
+  Then it wrote the files and tested every hook with block and allow cases, including a deliberately broken crate. It found that
+  Git Bash lacks cargo on `PATH`, so the check hook adds it. The guard hook also blocked one of the agent's own test commands.
 - **Commits:** (fill in after you commit)
 - **Looking back:**
 

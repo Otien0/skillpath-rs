@@ -1,0 +1,20 @@
+---
+name: ship-check
+description: Pre-commit gate for skillpath-rs. Runs fmt, clippy -D warnings and tests, scans for secrets, checks the worklog, then drafts the commit message. Use before saying a task is done.
+---
+Run every step and report each result as pass or fail. Stop at the first failure and fix it, then start again.
+Set PATH first if needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
+
+1. `cargo fmt --check`
+2. `cargo clippy --all-targets -- -D warnings`
+3. `cargo test` (add `-j 2` if the build is killed)
+4. **Secrets scan** over the tracked and new files (`git ls-files -co --exclude-standard`). Grep for `sk-ant-`,
+   `API_KEY=` followed by a value, `BEGIN .*PRIVATE KEY`, and `ghp_`. Check that `.env` is untracked and
+   that `git status` shows no `*.db` files.
+5. **Idiom scan** of `src/`: no `unwrap(`/`expect(` outside `#[cfg(test)]`, and no `println!` (use `tracing`).
+   Use the `rust-reviewer` agent for a deeper pass on large changes.
+6. **Worklog**: if the change carries a decision, `.worklog/README.md` has the entry and stays under 200 lines.
+   Check with `wc -l .worklog/README.md`.
+7. **Hand over** a commit message: an imperative subject of 72 characters or fewer, a short body explaining why,
+   and `Decision: Dn` trailers. **Never** add `Co-Authored-By`. **Do not** run git add, commit or push yourself:
+   the user commits.
