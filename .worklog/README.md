@@ -87,7 +87,26 @@ The first command should list the commits for that decision. The second should s
   details (`/{id}` routes, `TimeoutLayer::with_status_code`, sqlx's defaults for foreign keys and WAL).
   Then it wrote the files and tested every hook with block and allow cases, including a deliberately broken crate. It found that
   Git Bash lacks cargo on `PATH`, so the check hook adds it. The guard hook also blocked one of the agent's own test commands.
-- **Commits:** `234ac7e`
+- **Commits:** `234ac7e`, `87044c9`
+- **Looking back:**
+
+### D3. Code shape: four modules, traits only for real variation, size limits, no dashes
+
+- **When:** day 5
+- **Area:** architecture, code quality
+- **Context:** judges score idiomatic Rust. Agent-written code tends to grow long files, layer-for-layer traits
+  and duplicated DTOs, and its prose habitually uses typographic dashes.
+- **Options considered:** classic layered design (repository and service traits, separate DTOs per layer); a flat
+  module with no rules; four modules with inward dependencies and traits only where there are two real implementations.
+- **Choice:** `domain` (pure, no axum, sqlx or reqwest), `advisor` (`PathAdvisor` with LLM and rule implementations),
+  `store` (plain sqlx functions, no repository trait), `http` (thin handlers and UI). At most 400 lines of non-test
+  code per file; `clippy::too_many_lines` at 60. No em or en dashes anywhere; US spelling.
+- **Why:** fewer abstractions read as more idiomatic Rust, and the one trait we keep has a real job (the LLM fallback).
+  Limits keep files reviewable. Trade-off: no mock seam for the store, so store code is tested against in-memory SQLite.
+- **Agent's role:** I set the rules. The agent wired them into AGENTS.md, the rules, a new `style-check` hook and
+  `/ship-check`, renamed `db` to `store` across the docs, and proved the lint fires at 61 body lines and not at 60.
+  The agent's own tool input turned escape codes into literal dashes twice; the new hook caught it.
+- **Commits:** (fill in after you commit)
 - **Looking back:**
 
 ## Anything else

@@ -18,7 +18,7 @@ at startup. The LLM is reached over HTTPS with reqwest. No other services are in
 | `lib.rs` | `AppState` (config, pool, graph, advisor) and `app()` router builder | no |
 | `config` / `error` | typed env config / `AppError` → HTTP status + JSON body | no |
 | `domain` | `SkillGraph`, profile and goal types, gap analysis, path ordering, versions and diff, progress | **no** |
-| `db` | pool, migrations, repositories; row ↔ domain conversions (`TryFrom`) | yes |
+| `store` | pool, migrations, plain query functions (no repository traits); row ↔ domain conversions (`TryFrom`) | yes |
 | `advisor` | `PathAdvisor` trait, `LlmAdvisor`, `RuleAdvisor`, fallback wrapper | yes (LLM) |
 | `http` | handlers (thin), request/response DTOs, HTML pages | yes |
 
@@ -32,7 +32,7 @@ in-memory database, with a stub advisor.
   (insert all, then link) because `skills.json` lists some children before their parents. Rust and Elixir are missing
   from the graph, so custom skills are first-class.
 - `Profile { name, years_experience, goal: Goal, skills: Vec<UserSkill> }`.
-- `UserSkill { skill, level: Level (1–5, TryFrom<u8>), years }`.
+- `UserSkill { skill, level: Level (1 to 5, TryFrom<u8>), years }`.
 - `Goal { kind: Role | Project | Stack, title, targets: Vec<SkillId> }`.
 - `Gap { missing: Vec<SkillId>, added: Vec<SkillId>, removed: Vec<SkillId> }`: the computed gap plus the user's adds and removes.
 - `LearningPath { version, produced_by: Advisor, steps: Vec<PathStep> }`, with `Advisor = Llm | Rules { reason }`.

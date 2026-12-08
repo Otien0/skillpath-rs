@@ -14,7 +14,7 @@ paths:
 - Shared state: one `AppState` (`Clone`, `Arc` inside) via `State<AppState>`. No globals, no `Extension` for app state.
 - Custom extractors implement `FromRequestParts` as a native `async fn` (no `#[async_trait]` in 0.8).
   `Option<T>` extraction needs `OptionalFromRequestParts`.
-- Keep handlers thin: parse, call domain or db, render. Business rules belong in `domain/`.
+- Keep handlers thin: parse, call `domain` or `store`, render. Business rules belong in `domain/`.
 - Middleware: `tower_http::trace::TraceLayer`, plus `TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, d)`
   (`TimeoutLayer::new` is deprecated). The LLM call has its own shorter timeout inside the advisor.
 - JSON API under `/api/...`; HTML pages at the top level. Validate input into domain types before using it.

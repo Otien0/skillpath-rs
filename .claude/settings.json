@@ -35,7 +35,8 @@
             "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/cargo-check.js\"",
             "timeout": 300,
             "statusMessage": "cargo fmt + check"
-          }
+          },
+          { "type": "command", "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/style-check.js\"", "timeout": 10 }
         ]
       }
     ]

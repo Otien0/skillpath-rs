@@ -66,7 +66,7 @@ advisor: TODO (P4).
 
 ## Using it
 
-**UI:** TODO (P1–P3).
+**UI:** TODO (P1 to P3).
 
 **API:** the only route today is the health check:
 
@@ -74,7 +74,7 @@ advisor: TODO (P4).
 curl http://127.0.0.1:3000/health
 ```
 
-Unknown routes return `404`. Profile, gap, path and progress routes: TODO (P1–P3).
+Unknown routes return `404`. Profile, gap, path and progress routes: TODO (P1 to P3).
 
 ## Agent feature and failure handling
 
@@ -97,7 +97,7 @@ Current modules:
 - `src/routes.rs`: the routes (`GET /health`).
 - `tests/health.rs`: integration test via `tower::ServiceExt::oneshot`, with no socket.
 
-Planned: `domain` (pure logic), `db` (sqlx), `http` (axum + HTML), `advisor` (LLM + rules).
+Planned: `domain` (pure logic), `store` (sqlx), `http` (axum + HTML), `advisor` (LLM + rules).
 Full target design (entities, tables, flow, failure handling): [docs/system-design.md](docs/system-design.md).
 
 ## Development

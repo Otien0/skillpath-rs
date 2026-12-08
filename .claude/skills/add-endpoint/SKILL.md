@@ -8,7 +8,8 @@ Add the endpoint: $ARGUMENTS
 1. **Domain first.** If the endpoint needs new logic, put it in `src/domain/` as a pure function with unit tests.
    Handlers never hold business rules.
 2. **Types.** Request: a `#[derive(Deserialize)]` struct, converted into domain types with `TryFrom` (bad input
-   becomes `AppError::BadRequest`). Response: a `#[derive(Serialize)]` view struct; don't serialize db rows directly.
+   becomes `AppError::BadRequest`). Response: the domain type if it already derives `Serialize` with the right
+   shape; a separate view struct only when the wire shape differs. Never serialize `store` row structs directly.
 3. **Handler** in `src/http/` (or the module for that resource):
    `async fn name(State(state): State<AppState>, Path(id): Path<i64>, Json(body): Json<Req>) -> Result<Json<Resp>, AppError>`.
    Body extractor last. Use `?` and no `unwrap`.

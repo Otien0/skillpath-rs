@@ -1,6 +1,7 @@
 ---
 paths:
-  - "src/db/**/*.rs"
+  - "src/store.rs"
+  - "src/store/**/*.rs"
   - "migrations/**/*.sql"
 ---
 # sqlx + SQLite rules
@@ -13,7 +14,7 @@ paths:
 - Connect with `SqliteConnectOptions`: `create_if_missing(true)`, `journal_mode(Wal)`, `busy_timeout(5s)`. sqlx turns
   `foreign_keys` on by default; keep it on. Tests use `sqlite::memory:` with `max_connections(1)`.
 - Multi-statement writes (new path version + its steps) go in one transaction: `let mut tx = pool.begin().await?; ... tx.commit().await?`.
-- Schema: `INTEGER PRIMARY KEY`, `NOT NULL` by default, `CHECK` constraints for enums and ranges (level 1–5),
+- Schema: `INTEGER PRIMARY KEY`, `NOT NULL` by default, `CHECK` constraints for enums and ranges (level 1 to 5),
   `REFERENCES ... ON DELETE CASCADE`, and an index on every foreign-key column (SQLite doesn't add them).
-- Map rows into domain types at the `db/` boundary (`TryFrom<Row>`). Domain code never sees `sqlx` types.
+- Map rows into domain types at the `store/` boundary (`TryFrom<Row>`). Domain code never sees `sqlx` types.
 - Store timestamps as UTC ISO-8601 `TEXT`. Never store secrets or raw LLM prompts containing them.

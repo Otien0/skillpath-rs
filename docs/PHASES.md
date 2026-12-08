@@ -28,7 +28,7 @@ extensions can appear in the video.
 ## P1: Skill profile + persistence (capability 1)
 - sqlx pool and the first migration (skills, profiles, profile_skills, goal_targets). `skills.json` is loaded at startup
   into `SkillGraph` and the `skills` table.
-- API to create and read a profile: skills with level 1–5 and years, years of experience, and a goal (kind, title,
+- API to create and read a profile: skills with level 1 to 5 and years, years of experience, and a goal (kind, title,
   targets). Unknown skill names become custom skills. HTML form and profile page.
 - **Done means:** a profile with a custom skill (for example Rust) survives a restart. Graph-loading tests cover the
   child-before-parent entries. Bad input (level 7, unknown goal kind) returns 400.
@@ -53,7 +53,7 @@ extensions can appear in the video.
   call is forced to fail, the path still appears, marked "Rules: <reason>". Tests cover every `AdvisorError` variant,
   using a stub with no network.
 
-## P6: Extensions (optional; only if P1–P4 are done)
+## P6: Extensions (optional; only if P1 to P4 are done)
 - Candidates, from the brief: "what to skip" from known languages (partly in P4); an agent that argues about the order;
   "20 minutes before standup" sessions that recover after a missed day.
 - **Done means:** each one works, appears in the README's Extensions list, and gets a moment in the video.
