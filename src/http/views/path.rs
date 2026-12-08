@@ -15,11 +15,13 @@ use crate::{
 };
 
 /// The path for profile `id`, or a button to build it when there is none yet.
-/// With `review`, the advisor's argument about the order shows above the steps.
+/// With `review`, the advisor's argument about the order shows above the steps; with
+/// `fallback`, why Claude failed on a rebuild that left the path unchanged.
 pub(super) fn section(
     id: ProfileId,
     report: Option<&PathReport>,
     review: Option<&Review>,
+    fallback: Option<&str>,
 ) -> Markup {
     html! {
         section #path {
@@ -31,7 +33,15 @@ pub(super) fn section(
                         button type="submit" { "Build my learning path" }
                     }
                 },
-                Some(report) => (path(id, report, review)),
+                Some(report) => {
+                    @if let Some(reason) = fallback {
+                        p.fallback role="status" {
+                            span.badge.warn { "Rules: " (reason) }
+                            " Claude's rebuild failed, so the rules checked your path: nothing changed."
+                        }
+                    }
+                    (path(id, report, review))
+                },
             }
         }
     }

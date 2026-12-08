@@ -3,7 +3,7 @@
 use sqlx::{FromRow, SqliteConnection, SqlitePool};
 
 use super::{
-    StoreError,
+    StoreError, WriteTx,
     skills::{SkillRow, resolve_or_create},
 };
 use crate::domain::{
@@ -69,7 +69,7 @@ impl TryFrom<ProfileRow> for ProfileSummary {
 /// # Errors
 /// Returns [`StoreError`] on any database failure; nothing is written in that case.
 pub async fn create(pool: &SqlitePool, new: &NewProfile) -> Result<Profile, StoreError> {
-    let mut tx = pool.begin().await?;
+    let mut tx = WriteTx::begin(pool).await?;
     let goal = new.goal();
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO profiles (name, years_experience, goal_kind, goal_title)
@@ -79,11 +79,11 @@ pub async fn create(pool: &SqlitePool, new: &NewProfile) -> Result<Profile, Stor
     .bind(new.years_experience().get())
     .bind(goal.kind.as_str())
     .bind(goal.title.as_str())
-    .fetch_one(&mut *tx)
+    .fetch_one(tx.conn())
     .await?;
 
     for entry in new.skills() {
-        let skill = resolve_or_create(&mut tx, &entry.name).await?;
+        let skill = resolve_or_create(tx.conn(), &entry.name).await?;
         sqlx::query(
             "INSERT INTO profile_skills (profile_id, skill_id, level, years) VALUES (?, ?, ?, ?)",
         )
@@ -91,21 +91,21 @@ pub async fn create(pool: &SqlitePool, new: &NewProfile) -> Result<Profile, Stor
         .bind(skill.id.get())
         .bind(entry.level.get())
         .bind(entry.years.get())
-        .execute(&mut *tx)
+        .execute(tx.conn())
         .await?;
     }
 
     for (position, target) in (0_i64..).zip(&goal.targets) {
-        let skill = resolve_or_create(&mut tx, target).await?;
+        let skill = resolve_or_create(tx.conn(), target).await?;
         sqlx::query("INSERT INTO goal_targets (profile_id, skill_id, position) VALUES (?, ?, ?)")
             .bind(id)
             .bind(skill.id.get())
             .bind(position)
-            .execute(&mut *tx)
+            .execute(tx.conn())
             .await?;
     }
 
-    let profile = load(&mut tx, ProfileId::new(id))
+    let profile = load(tx.conn(), ProfileId::new(id))
         .await?
         .ok_or_else(|| StoreError::corrupt("profile missing right after insert"))?;
     tx.commit().await?;

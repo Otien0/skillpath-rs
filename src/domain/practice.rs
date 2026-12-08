@@ -44,7 +44,7 @@ impl StudyMinutes {
 /// Session minutes outside 5 to 240.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 #[error("a session must be {min} to {max} minutes, got {0}", min = StudyMinutes::MIN, max = StudyMinutes::MAX)]
-pub struct BadStudyMinutes(pub u32);
+pub struct BadStudyMinutes(u32);
 
 impl TryFrom<u32> for StudyMinutes {
     type Error = BadStudyMinutes;

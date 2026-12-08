@@ -2,7 +2,7 @@
 
 use sqlx::{FromRow, SqliteConnection, SqlitePool};
 
-use super::StoreError;
+use super::{StoreError, WriteTx};
 use crate::domain::{
     alias,
     profile::SkillName,
@@ -40,12 +40,12 @@ impl TryFrom<SkillRow> for Skill {
 /// # Errors
 /// Returns [`StoreError`] on any database failure; nothing is written in that case.
 pub async fn sync_graph(pool: &SqlitePool, graph: &SkillGraph) -> Result<(), StoreError> {
-    let mut tx = pool.begin().await?;
+    let mut tx = WriteTx::begin(pool).await?;
     for skill in graph.parent_first() {
         sqlx::query("UPDATE skills SET id = ? WHERE name = ? AND source = 'custom'")
             .bind(skill.id.get())
             .bind(skill.name.as_str())
-            .execute(&mut *tx)
+            .execute(tx.conn())
             .await?;
         sqlx::query(
             "INSERT INTO skills (id, name, parent_id, source) VALUES (?, ?, ?, 'graph')
@@ -55,7 +55,7 @@ pub async fn sync_graph(pool: &SqlitePool, graph: &SkillGraph) -> Result<(), Sto
         .bind(skill.id.get())
         .bind(skill.name.as_str())
         .bind(skill.parent.map(SkillId::get))
-        .execute(&mut *tx)
+        .execute(tx.conn())
         .await?;
     }
     tx.commit().await?;

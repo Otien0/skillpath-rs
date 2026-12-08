@@ -6,7 +6,7 @@ use maud::{Markup, html};
 use super::path::{Work, advisor_badge};
 use crate::{
     advisor::{Proposal, Review},
-    domain::profile::ProfileId,
+    domain::{path::StepMove, profile::ProfileId},
 };
 
 /// The button that asks the advisor to argue about the order.
@@ -37,7 +37,7 @@ pub(super) fn panel(id: ProfileId, review: &Review) -> Markup {
 }
 
 fn accept_form(id: ProfileId, proposal: &Proposal) -> Markup {
-    let step_move = proposal.as_move();
+    let step_move = StepMove::from(proposal);
     html! {
         form.inline method="post" action={ "/profiles/" (id) "/path/moves" } {
             input type="hidden" name="skill_id" value=(step_move.skill);

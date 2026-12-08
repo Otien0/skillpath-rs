@@ -16,6 +16,7 @@ pub struct FallbackAdvisor<P> {
 }
 
 impl<P: PathAdvisor> FallbackAdvisor<P> {
+    /// Falls back to the rules whenever `primary` fails.
     pub const fn new(primary: P) -> Self {
         Self { primary }
     }

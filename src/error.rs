@@ -1,9 +1,14 @@
+//! [`AppError`]: every way a request can fail, mapped to one status code and a
+//! `{"error": "..."}` body in one place. An LLM failure is never one of them.
+
 use axum::{
     Json,
     extract::rejection::{JsonRejection, PathRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use std::fmt;
+
 use axum_extra::extract::FormRejection;
 use serde_json::json;
 use thiserror::Error;
@@ -13,12 +18,35 @@ use crate::{
     store::StoreError,
 };
 
+/// What a [`AppError::NotFound`] could not find. The id that follows it in the message is
+/// the profile's for [`Entity::Profile`] and [`Entity::Path`], and the skill's otherwise.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entity {
+    Profile,
+    Skill,
+    /// A step of the current path, by its skill.
+    Step,
+    /// The current path of a profile, by the profile.
+    Path,
+}
+
+impl fmt::Display for Entity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Profile => "profile",
+            Self::Skill => "skill",
+            Self::Step => "step for skill",
+            Self::Path => "path for profile",
+        })
+    }
+}
+
 /// Errors a request handler can return. Each variant maps to one HTTP status, so handlers
 /// just use `?` and the conversion happens here.
 #[derive(Debug, Error)]
 pub enum AppError {
     #[error("{entity} {id} not found")]
-    NotFound { entity: &'static str, id: i64 },
+    NotFound { entity: Entity, id: i64 },
     /// Input that can't be parsed: malformed JSON, wrong types, unknown fields, a bad path.
     #[error("{message}")]
     Rejected { status: StatusCode, message: String },
@@ -76,7 +104,7 @@ impl From<MoveError> for AppError {
     fn from(error: MoveError) -> Self {
         match error {
             MoveError::NoStep(skill) => Self::NotFound {
-                entity: "step for skill",
+                entity: Entity::Step,
                 id: skill.get(),
             },
             other => Self::BadMove(other),

@@ -15,7 +15,7 @@ at startup. The LLM is reached over HTTPS with reqwest. No other services are in
 | Module | Responsibility | I/O? |
 |---|---|---|
 | `main.rs` | logging, `Config::from_env`, listener, graceful shutdown | yes |
-| `lib.rs` | `AppState` (config, pool, graph, advisor) and `app()` router builder | no |
+| `lib.rs` | `AppState` (pool, graph, advisor, clock) and `app()` router builder | no |
 | `config` / `error` | typed env config / `AppError` → HTTP status + JSON body | no |
 | `domain` | `SkillGraph`, profile and goal types, gap analysis, path ordering, versions and diff, progress | **no** |
 | `store` | pool, migrations, plain query functions (no repository traits); row ↔ domain conversions (`TryFrom`) | yes |
@@ -32,15 +32,16 @@ in-memory database, with a stub advisor.
   (insert all, then link) because `skills.json` lists some children before their parents. Rust and Elixir are missing
   from the graph, so custom skills are first-class. Lookups first map common aliases to the graph's spelling
   (`domain::alias`: "Go" to "Golang", "Postgres" to "PostgreSQL").
-- `Profile { name, years_experience, goal: Goal, skills: Vec<UserSkill> }`.
+- `Profile { id, name, years_experience, goal: Goal, skills: Vec<UserSkill> }`.
 - `UserSkill { skill, level: Level (1 to 5, TryFrom<u8>), years }`.
-- `Goal { kind: Role | Project | Stack, title, targets: Vec<SkillId> }`.
+- `Goal { kind: Role | Project | Stack, title, targets: Vec<Skill> }`.
 - `Gap { missing: Vec<GapItem>, known: Vec<UserSkill>, removed: Vec<Skill> }`, where
   `GapItem { skill, reason: Target | Foundation { of } | Added, current: Option<Level> }`. Built by the pure
   `domain::gap::analyze(graph, profile, overrides)`; overrides are `GapOverride { skill, action: Add | Remove }`.
 - `LearningPath { version: Version, produced_by: Advisor, steps: Vec<PathStep> }`, with `Advisor = Llm | Rules { reason }`.
-  `LearningPath::next_version(previous, plan, advisor)` returns `None` when nothing changed.
-- `PathStep { skill, est_minutes: Minutes (30 to 6000), status: Todo | Done | Skipped, rationale }`; the position is the
+  `LearningPath::next_version(previous, plan, advisor, remembered)` returns `None` when nothing changed (statuses
+  come from `remembered`, the last status of each skill).
+- `PathStep { skill, est_minutes: Minutes (30 to 6000), status: Todo | Done | Skipped, rationale, skip_reason }`; the position is the
   index in `steps`. An advisor's output is `Vec<PlannedStep>` (a step without a status).
 - `PathDiff { from_version, to_version, added, removed, moved, re_estimated }`: computed between two versions;
   `moved` excludes the longest run of steps that kept their relative order.
@@ -91,7 +92,8 @@ one transaction.
   `RuleAdvisor` can't fail. `FallbackAdvisor<P>` calls `LlmAdvisor` and, on **any** error, logs it and returns the rule
   plan tagged `Advisor::Rules { reason }`. Its own `advise` returns `Advice`, not a `Result`. An empty gap skips the LLM.
 - `AdvisorError`: `MissingApiKey | Timeout | Network | RateLimited | Http(status) | BadJson | Incomplete(stop_reason)
-  | Invalid(PlanViolation)`. `Network` (no connection) and `Incomplete` (a refusal or the token cap) were added in P4.
+  | Invalid(PlanViolation) | InvalidReview(ReviewViolation)`. `Network` (no connection) and `Incomplete` (a refusal
+  or the token cap) were added in P4, `InvalidReview` in P6.
 - Request: raw HTTP to the Messages API (no official Rust SDK), `anthropic-version: 2026-10-21`, model
   `claude-opus-5-5` at low effort, the reply schema in `output_config.format`, and server-side refusal fallbacks.
 - Budget: 20 s per attempt, 45 s for everything, under the 60 s request timeout. **One** retry, only for timeouts
@@ -104,11 +106,13 @@ one transaction.
 - Skips: a step may carry a `skip_reason` (stored in `path_steps.skip_reason`). It is a hint shown in the UI; the
   step's status stays the developer's call.
 - Transactions: the advisor runs with no transaction open, so an LLM call never holds SQLite's write lock. The save
-  then checks, inside its write transaction, that the gap is unchanged; if not, the rules plan the current gap. A gap
+  then checks, inside its write transaction, that the gap and the latest version are unchanged; if not, the rules
+  plan the current gap from the latest version (so a move saved meanwhile stays). A gap
   change commits first and the replan follows (the path is derived data; a failed or cancelled replan is logged, and
   the next build catches it up).
 - Visibility: `paths.advisor` and `fallback_reason` are stored. The UI shows a badge ("Claude" or "Rules: <reason>")
-  and the API returns `produced_by`.
+  and the API returns `produced_by`. A failed rebuild that saves nothing still says why: `Built::Unchanged` carries
+  the reason when the path's badge doesn't show it, as `fallback_reason` in the API and a notice on the page.
 - Secrets: the key is read only from `ANTHROPIC_API_KEY` into `ApiKey` (redacted `Debug`, a sensitive header value),
   never logged or stored. Prompts are not logged.
 - Demo: `SKILLPATH_FORCE_LLM_FAILURE=timeout|bad_json`, dev builds only (a release build refuses to start with it).

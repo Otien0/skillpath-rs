@@ -7,6 +7,7 @@ use axum::{
     response::IntoResponse,
     routing::{delete, get, post, put},
 };
+use serde::Serialize;
 
 use super::{
     extract::{ApiJson, ApiPath},
@@ -31,21 +32,21 @@ pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/api/skills", get(list_skills))
         .route("/api/profiles", get(list_profiles).post(create_profile))
-        .route("/api/profiles/{id}", get(get_profile))
-        .route("/api/profiles/{id}/gap", get(get_gap))
+        .route("/api/profiles/{id}", get(show_profile))
+        .route("/api/profiles/{id}/gap", get(show_gap))
         .route("/api/profiles/{id}/gap/skills", post(add_gap_skill))
         .route(
             "/api/profiles/{id}/gap/skills/{skill_id}",
             delete(remove_gap_skill),
         )
-        .route("/api/profiles/{id}/path", get(get_path).post(build_path))
+        .route("/api/profiles/{id}/path", get(show_path).post(build_path))
         .route(
             "/api/profiles/{id}/path/steps/{skill_id}",
             put(set_step_status),
         )
         .route("/api/profiles/{id}/path/review", post(review_path))
         .route("/api/profiles/{id}/path/moves", post(move_step))
-        .route("/api/profiles/{id}/today", get(get_today))
+        .route("/api/profiles/{id}/today", get(show_today))
         .route("/api/profiles/{id}/sessions", post(log_session))
 }
 
@@ -76,7 +77,7 @@ async fn create_profile(
 }
 
 /// `GET /api/profiles/{id}`: one profile with its skills and goal.
-async fn get_profile(
+async fn show_profile(
     State(state): State<AppState>,
     ApiPath(id): ApiPath<ProfileId>,
 ) -> Result<Json<Profile>, AppError> {
@@ -84,7 +85,7 @@ async fn get_profile(
 }
 
 /// `GET /api/profiles/{id}/gap`: the skills missing for the profile's goal.
-async fn get_gap(
+async fn show_gap(
     State(state): State<AppState>,
     ApiPath(id): ApiPath<ProfileId>,
 ) -> Result<Json<Gap>, AppError> {
@@ -114,7 +115,7 @@ async fn remove_gap_skill(
 
 /// `GET /api/profiles/{id}/path`: the current path with progress, the next step, the
 /// changes from the previous version and recent history. 404 before the first build.
-async fn get_path(
+async fn show_path(
     State(state): State<AppState>,
     ApiPath(id): ApiPath<ProfileId>,
 ) -> Result<Json<PathReport>, AppError> {
@@ -125,18 +126,33 @@ async fn get_path(
         .ok_or_else(|| flow::no_path(id))
 }
 
+/// The reply to a build: the report, plus the reason when Claude failed and nothing
+/// changed (so a failure is never silent).
+#[derive(Serialize)]
+struct BuildReply {
+    #[serde(flatten)]
+    report: PathReport,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fallback_reason: Option<String>,
+}
+
 /// `POST /api/profiles/{id}/path`: plans the path from the current gap. `201 Created` when
-/// that makes a new version, `200 OK` when the plan is unchanged.
+/// that makes a new version, `200 OK` when the plan is unchanged (with `fallback_reason`
+/// if Claude failed and the rules' plan matched the path).
 async fn build_path(
     State(state): State<AppState>,
     ApiPath(id): ApiPath<ProfileId>,
 ) -> Result<impl IntoResponse, AppError> {
-    let (status, report) = match flow::build_path(&state, id).await? {
-        flow::Built::Created(report) => (StatusCode::CREATED, report),
-        flow::Built::Unchanged(report) => (StatusCode::OK, report),
+    let (status, report, fallback_reason) = match flow::build_path(&state, id).await? {
+        flow::Built::Created(report) => (StatusCode::CREATED, report, None),
+        flow::Built::Unchanged { report, fallback } => (StatusCode::OK, report, fallback),
     };
     let location = format!("/api/profiles/{id}/path");
-    Ok((status, [(header::LOCATION, location)], Json(report)))
+    let reply = BuildReply {
+        report,
+        fallback_reason,
+    };
+    Ok((status, [(header::LOCATION, location)], Json(reply)))
 }
 
 /// `POST /api/profiles/{id}/path/review`: Claude argues about the order of the current
@@ -160,7 +176,7 @@ async fn move_step(
 ) -> Result<impl IntoResponse, AppError> {
     Ok(match flow::move_step(&state, id, step_move).await? {
         flow::Built::Created(report) => (StatusCode::CREATED, Json(report)),
-        flow::Built::Unchanged(report) => (StatusCode::OK, Json(report)),
+        flow::Built::Unchanged { report, .. } => (StatusCode::OK, Json(report)),
     })
 }
 
@@ -179,7 +195,7 @@ async fn set_step_status(
 /// `GET /api/profiles/{id}/today`: the step to study today, the minutes logged and left,
 /// the daily rhythm (streak, a missed day, a return) and the days the rest needs.
 /// 404 before the first build.
-async fn get_today(
+async fn show_today(
     State(state): State<AppState>,
     ApiPath(id): ApiPath<ProfileId>,
 ) -> Result<Json<Today>, AppError> {

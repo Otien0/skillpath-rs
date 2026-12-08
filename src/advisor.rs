@@ -33,7 +33,7 @@ use crate::domain::{
 };
 
 /// The fallback reason when the gap changed while the LLM was planning for the old one.
-pub const GAP_CHANGED: &str = "the gap changed while Claude was planning";
+pub const GAP_CHANGED: &str = "your gap or path changed while Claude was planning";
 
 /// What an advisor plans from: the developer, the skill graph, the gap to close and the
 /// developer's current path, if any.
@@ -46,7 +46,7 @@ pub struct AdviceRequest<'a> {
     pub previous: Option<&'a LearningPath>,
 }
 
-impl<'a> AdviceRequest<'a> {
+impl AdviceRequest<'_> {
     /// The previous version's steps whose estimates a new LLM plan keeps where nothing
     /// changed (decision D10): every step but those the rules wrote, whose estimates are
     /// the baseline every request already carries (see [`path::anchor`]).

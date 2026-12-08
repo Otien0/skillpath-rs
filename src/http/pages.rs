@@ -120,9 +120,20 @@ async fn remove_gap_skill(
 async fn build_path(
     State(state): State<AppState>,
     PagePath(id): PagePath<ProfileId>,
-) -> Result<Redirect, PageError> {
-    flow::build_path(&state, id).await?;
-    Ok(back_to(id, "path"))
+) -> Result<Response, PageError> {
+    let fallback = match flow::build_path(&state, id).await? {
+        flow::Built::Unchanged {
+            fallback: Some(reason),
+            ..
+        } => reason,
+        _ => return Ok(back_to(id, "path").into_response()),
+    };
+    // Claude failed and nothing changed: show the page with the reason, not a silent redirect.
+    let page = flow::ProfilePage {
+        fallback: Some(fallback),
+        ..flow::page_of(&state, id).await?
+    };
+    Ok(views::profile(&page, None).into_response())
 }
 
 /// Marks a step done, skipped or to do again, then shows the path (303).

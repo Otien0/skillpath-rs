@@ -58,7 +58,7 @@ impl TryFrom<&ProfileForm> for NewProfile {
                 .map(|name| SkillName::try_from(name.to_owned()))
                 .collect::<Result<_, _>>()?,
         };
-        let years_experience = years_or_zero(Some(&form.years_experience), "years of experience")?;
+        let years_experience = years_or_zero(&form.years_experience, "years of experience")?;
         Ok(Self::new(
             &form.name,
             years_experience,
@@ -88,7 +88,7 @@ fn skill_rows(form: &ProfileForm) -> Result<Vec<NewUserSkill>, FormError> {
         skills.push(NewUserSkill {
             name: SkillName::try_from(name.to_owned())?,
             level: Level::try_from(number(level, "level")?)?,
-            years: years_or_zero(Some(years), "years")?,
+            years: years_or_zero(years, "years")?,
         });
     }
     Ok(skills)
@@ -108,11 +108,11 @@ fn number(raw: &str, field: &'static str) -> Result<u8, FormError> {
     u8::try_from(value).map_err(|_| FormError::OutOfRange { field, value })
 }
 
-/// Parses an optional years field; blank means zero.
-fn years_or_zero(raw: Option<&str>, field: &'static str) -> Result<Years, FormError> {
-    match raw.map(str::trim) {
-        None | Some("") => Ok(Years::default()),
-        Some(text) => Ok(Years::try_from(number(text, field)?)?),
+/// Parses a years field; blank means zero.
+fn years_or_zero(raw: &str, field: &'static str) -> Result<Years, FormError> {
+    match raw.trim() {
+        "" => Ok(Years::default()),
+        text => Ok(Years::try_from(number(text, field)?)?),
     }
 }
 

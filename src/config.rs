@@ -1,3 +1,6 @@
+//! Startup configuration from the environment: the listen address, the database, the
+//! skill graph and the LLM settings. The API key is read here and nowhere else.
+
 use std::{env, net::SocketAddr, path::PathBuf};
 
 use thiserror::Error;
@@ -25,6 +28,7 @@ pub struct Config {
     pub llm: LlmSettings,
 }
 
+/// Why the configuration in the environment can't be used. Startup stops with it.
 #[derive(Debug, Error)]
 pub enum ConfigError {
     #[error("BIND_ADDR {value:?} is not a valid socket address")]
@@ -42,6 +46,11 @@ pub enum ConfigError {
 }
 
 impl Config {
+    /// Reads the configuration from the process environment (see the README's table).
+    ///
+    /// # Errors
+    /// Returns [`ConfigError`] if `BIND_ADDR`, `ANTHROPIC_API_KEY` or
+    /// `SKILLPATH_FORCE_LLM_FAILURE` is invalid, or the failure switch is set in a release build.
     pub fn from_env() -> Result<Self, ConfigError> {
         Self::from_lookup(|key| env::var(key).ok())
     }

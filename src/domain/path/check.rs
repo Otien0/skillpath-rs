@@ -88,9 +88,9 @@ pub fn check_plan(
             skill: skill.name.clone(),
             minutes: step.minutes,
         })?;
-        let rationale = text(step.rationale, skill)?
+        let rationale = text(&step.rationale, skill)?
             .ok_or_else(|| PlanViolation::NoRationale(skill.name.clone()))?;
-        let skip_reason = text(step.skip_reason.unwrap_or_default(), skill)?;
+        let skip_reason = text(step.skip_reason.as_deref().unwrap_or_default(), skill)?;
         plan.push(PlannedStep {
             skill: skill.clone(),
             est_minutes: Minutes::saturating(minutes.get().div_ceil(SESSION) * SESSION),
@@ -106,7 +106,7 @@ pub fn check_plan(
 }
 
 /// `raw` trimmed, or `None` if blank.
-fn text(raw: String, skill: &Skill) -> Result<Option<String>, PlanViolation> {
+fn text(raw: &str, skill: &Skill) -> Result<Option<String>, PlanViolation> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         Ok(None)

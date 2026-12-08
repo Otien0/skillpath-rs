@@ -11,8 +11,8 @@ use crate::{
     advisor::{AdviceRequest, AdvisorError},
     domain::{
         gap::{GapItem, GapReason},
-        path::{self, MAX_TEXT, Minutes, ProposedStep},
-        profile::{Goal, Profile},
+        path::{self, LearningPath, MAX_TEXT, Minutes, ProposedStep},
+        profile::{Goal, Level, Profile},
         skill::SkillId,
     },
 };
@@ -96,8 +96,9 @@ impl<T: Serialize> Serialize for JsonText<T> {
 pub(super) fn request_body<'a>(
     model: &'a str,
     request: &AdviceRequest<'a>,
+    anchor: Option<&LearningPath>,
 ) -> MessagesRequest<'a, Context<'a>> {
-    messages_request(model, SYSTEM, context(request), schema())
+    messages_request(model, SYSTEM, context(request, anchor), schema())
 }
 
 /// A request asking `model`, under `system`, about `context`, for a reply in `schema`.
@@ -205,14 +206,14 @@ struct PreviousView {
 }
 
 /// What Claude sees: the developer and the steps in the rule plan's (valid) order.
-fn context<'a>(request: &AdviceRequest<'a>) -> Context<'a> {
+fn context<'a>(request: &AdviceRequest<'a>, anchor: Option<&LearningPath>) -> Context<'a> {
     let AdviceRequest {
         graph,
         profile,
         gap,
         previous: last_version,
     } = *request;
-    let previous = previous_steps(request);
+    let previous = previous_steps(last_version, anchor);
     let items: HashMap<SkillId, &GapItem> = gap
         .missing
         .iter()
@@ -232,7 +233,7 @@ fn context<'a>(request: &AdviceRequest<'a>) -> Context<'a> {
                 .and_then(|id| graph.get(id))
                 .map(|p| p.name.as_str()),
             why: why(&profile.goal, &item.reason),
-            current_level: item.current.map(|l| l.get()),
+            current_level: item.current.map(Level::get),
             rule_minutes: step.est_minutes.get(),
             after: graph
                 .ancestors(item.skill.id)
@@ -277,16 +278,18 @@ pub(super) fn developer(profile: &Profile) -> Developer<'_> {
 }
 
 /// Each step of `anchor` (the LLM's previous plan, if any) by skill.
-fn previous_steps(request: &AdviceRequest<'_>) -> HashMap<SkillId, PreviousView> {
-    let anchored: HashSet<SkillId> = request
-        .anchor()
+/// The previous position and minutes of each `anchor` step. Positions count every step
+/// of `previous`, as the developer saw it.
+fn previous_steps(
+    previous: Option<&LearningPath>,
+    anchor: Option<&LearningPath>,
+) -> HashMap<SkillId, PreviousView> {
+    let anchored: HashSet<SkillId> = anchor
         .into_iter()
-        .flat_map(|anchor| anchor.steps)
+        .flat_map(|anchor| anchor.steps.iter())
         .map(|step| step.skill.id)
         .collect();
-    // Positions count every step of the previous version, as the developer saw it.
-    request
-        .previous
+    previous
         .into_iter()
         .flat_map(|path| path.steps.iter())
         .zip(1..)

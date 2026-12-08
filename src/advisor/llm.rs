@@ -197,12 +197,13 @@ impl LlmAdvisor {
 
 impl PathAdvisor for LlmAdvisor {
     async fn advise(&self, request: &AdviceRequest<'_>) -> Result<Advice, AdvisorError> {
-        let body = wire::request_body(&self.settings.model, request);
+        let anchor = request.anchor();
+        let body = wire::request_body(&self.settings.model, request, anchor.as_ref());
         let reply = self.reply(&body).await?;
         let proposed = wire::parse_plan(&reply)?;
         let mut steps = path::check_plan(request.graph, request.gap, proposed)?;
-        if let Some(anchor) = request.anchor() {
-            steps = path::steady(steps, &anchor);
+        if let Some(anchor) = &anchor {
+            steps = path::steady(steps, anchor);
         }
         Ok(Advice {
             steps,

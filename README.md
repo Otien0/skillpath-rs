@@ -124,7 +124,7 @@ your order: the rules keep it wherever the graph allows, and Claude receives the
 | `GET /api/profiles/{id}/gap` | the gap: `missing`, `known`, `removed` | 200; 404 |
 | `POST /api/profiles/{id}/gap/skills` | add a skill by name (`{"name": "Docker"}`), or restore a removed one | 200 + gap; 400; 404 |
 | `DELETE /api/profiles/{id}/gap/skills/{skill_id}` | take a skill out of the gap | 200 + gap; 404 unknown profile or skill |
-| `POST /api/profiles/{id}/path` | build the path from the current gap (asks Claude; the rules on any failure) | 201 new version; 200 unchanged; 404 |
+| `POST /api/profiles/{id}/path` | build the path from the current gap (asks Claude; the rules on any failure) | 201 new version; 200 unchanged (with `fallback_reason` if Claude failed); 404 |
 | `GET /api/profiles/{id}/path` | the current path: `path`, `next`, `progress`, `changes`, `history` | 200; 404 before the first build |
 | `PUT /api/profiles/{id}/path/steps/{skill_id}` | set a step's status (`{"status": "done"}`, `todo` or `skipped`) | 200 + report; 400; 404 no path or step |
 | `GET /api/profiles/{id}/today` | today's plan: `focus`, `logged_today`, `left_today`, `rhythm`, `streak`, `days_to_finish` | 200; 404 before the first build |
@@ -197,7 +197,9 @@ deterministic `RuleAdvisor`. `FallbackAdvisor` tries Claude and, on any error, l
 with the reason, which the badge shows (for example `Rules: Claude timed out`). Its `advise` returns a plan, not a
 `Result`, so an LLM failure can't fail a request. On a replan, the rules keep every step still in the gap as it was
 and estimate only new skills, and a fallback with the same steps saves no version, so a failed rebuild of an
-unchanged gap changes nothing. What can go wrong, and what happens:
+unchanged gap changes nothing. It still says why: the API reply carries `fallback_reason` (and a build posted from a
+page shows the reason above the path: "Claude's rebuild failed, so the rules checked your path: nothing changed").
+What can go wrong, and what happens:
 
 | Failure | Retried? | Badge reason |
 |---|---|---|
@@ -206,7 +208,7 @@ unchanged gap changes nothing. What can go wrong, and what happens:
 | HTTP 429 | once, after `retry-after` if it fits the budget | `Claude is rate-limiting requests` |
 | HTTP 5xx (including 529 overloaded) | once, unless `x-should-retry: false` | `Claude answered HTTP 500 Internal Server Error` |
 | Other HTTP 4xx (bad key, bad request) | never | `Claude answered HTTP 401 Unauthorized` |
-| Connection refused, reset or cut off (any transport error) | once | `could not reach Claude` |
+| Connection refused, reset or cut off mid-reply | once | `could not reach Claude` |
 | Refusal or token cap (`stop_reason`) | never | `Claude stopped early (refusal)` |
 | Reply not JSON of the schema | never | `Claude's reply was not the expected JSON` |
 | Plan breaks a rule (see below) | never | `Claude's plan broke a rule: Docker is missing` |
@@ -231,7 +233,8 @@ is then parsed into typed structs and **checked against the gap**: every step a 
 missing, no skill before one that groups it in the graph, 30 to 6000 minutes, a non-blank rationale. One violation
 rejects the whole plan. The key is read once at startup into a type whose `Debug` output is redacted; prompts and the
 key are never logged. The Claude call runs before the database write transaction opens, so it never holds SQLite's
-write lock; if the gap changed meanwhile, the rules plan the new gap instead.
+write lock; if the gap changed or another version was saved meanwhile (a move, another build), the rules plan the gap
+as it is now from the latest version, so nothing saved meanwhile is undone.
 
 **Simulating a failure (for the demo).** In a dev build, start the app with a forced failure and build a path:
 
@@ -240,7 +243,9 @@ $env:SKILLPATH_FORCE_LLM_FAILURE = "timeout"; cargo run    # or "bad_json"
 ```
 
 The path appears as usual with the badge `Rules: Claude timed out` (or `Rules: Claude's reply was not the expected
-JSON`, produced by the real reply parser). Without a key, the badge reads `Rules: no ANTHROPIC_API_KEY set`.
+JSON`, produced by the real reply parser). Without a key, the badge reads `Rules: no ANTHROPIC_API_KEY set`. On a
+profile whose path Claude already built, a gap change gives a new version with that badge, and a rebuild through
+`POST /api/profiles/{id}/path` keeps the path and returns the reason as `fallback_reason`.
 
 ## Architecture
 
@@ -258,9 +263,10 @@ Dependencies point inward to `domain`:
   retry; `llm/wire.rs`: prompt, schema, plan parsing; `llm/review.rs`: the same for reviews; `llm/reply.rs`: the
   reply envelope; `llm/settings.rs`: key,
   model, budget), `review.rs` (reviews and their checks) and `FallbackAdvisor`.
-- `src/http/`: thin axum handlers. The flows both share (`flow.rs`), the JSON API (`api.rs`), HTML pages (`pages.rs`)
-  and their maud views (`views.rs`, `views/gap.rs`, `views/path.rs`, `views/review.rs`, `views/today.rs`),
-  and extractors that turn every bad input into a 400 (`extract.rs`).
+- `src/http/`: thin axum handlers. The flows both share (`flow.rs`, with building and saving a path in
+  `flow/build.rs`), the JSON API (`api.rs`), HTML pages (`pages.rs`) and their maud views (`views.rs`,
+  `views/gap.rs`, `views/path.rs`, `views/review.rs`, `views/today.rs`), and extractors that turn every bad input
+  into a 400 (`extract.rs`).
 - `src/lib.rs`: `AppState::init` (load graph, open database, sync, set up the advisor) and `app()`. `src/main.rs` only wires them up.
 - `migrations/`: numbered SQL migrations, embedded in the binary. `tests/`: integration tests through the router,
   plus `llm_advisor.rs`, which runs the real `LlmAdvisor` against a scripted local Messages API (`tests/common/claude.rs`).

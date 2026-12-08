@@ -45,12 +45,12 @@ pub struct Proposal {
     pub before: Option<Skill>,
 }
 
-impl Proposal {
-    /// The move to send back when the developer accepts it.
-    pub fn as_move(&self) -> StepMove {
-        StepMove {
-            skill: self.skill.id,
-            before: self.before.as_ref().map(|skill| skill.id),
+/// The move to send back when the developer accepts the proposal.
+impl From<&Proposal> for StepMove {
+    fn from(proposal: &Proposal) -> Self {
+        Self {
+            skill: proposal.skill.id,
+            before: proposal.before.as_ref().map(|skill| skill.id),
         }
     }
 }
@@ -71,11 +71,11 @@ pub enum ReviewViolation {
 impl Review {
     /// The rules' review of `request.path`, with an optional fallback reason.
     pub fn rules(request: &ReviewRequest<'_>, reason: Option<String>) -> Self {
-        let argument = if !worth_reviewing(request.path) {
-            "Fewer than two steps are left to do, so there is no order to argue about."
-        } else {
+        let argument = if worth_reviewing(request.path) {
             "Keep this order. Every step comes after the skills that group it, and the rest \
              follows your goal's priority, so the rules see no move that gets you there sooner."
+        } else {
+            "Fewer than two steps are left to do, so there is no order to argue about."
         };
         Self {
             argument: argument.to_owned(),

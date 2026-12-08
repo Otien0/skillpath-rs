@@ -200,6 +200,7 @@ pub(crate) fn profile(page: &ProfilePage, review: Option<&Review>) -> Markup {
         report,
         today,
         skills,
+        fallback,
     } = page;
     let body = html! {
         section {
@@ -222,7 +223,7 @@ pub(crate) fn profile(page: &ProfilePage, review: Option<&Review>) -> Markup {
         }
         (gap::section(profile, gap))
         @if let Some(today) = today { (today::section(profile.id, today)) }
-        (path::section(profile.id, report.as_ref(), review))
+        (path::section(profile.id, report.as_ref(), review, fallback.as_deref()))
         datalist #skill-names { @for skill in skills { option value=(skill.name) {} } }
         p {
             a href="/" { "All profiles" } " · "
