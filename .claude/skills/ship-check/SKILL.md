@@ -15,10 +15,11 @@ Set PATH first if needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
    No `axum`, `sqlx` or `reqwest` imports under `src/domain`. Use the `rust-reviewer` agent for a deeper pass on
    large changes.
 5a. **Style scan** of every tracked and new file, including the commit message you are about to hand over:
+   (`git ls-files -c` still lists files deleted but not yet committed, so both scans skip missing files.)
    - No em or en dashes. Check with
-     `node -e "const f=require('fs');let n=0;for(const p of process.argv.slice(1))f.readFileSync(p,'utf8').split('\n').forEach((l,i)=>{if(/[\u2013\u2014]/.test(l)){n++;console.log(p+':'+(i+1))}});process.exit(n?1:0)" $(git ls-files -co --exclude-standard)`
+     `node -e "const f=require('fs');let n=0;for(const p of process.argv.slice(1))if(f.existsSync(p))f.readFileSync(p,'utf8').split('\n').forEach((l,i)=>{if(/[\u2013\u2014]/.test(l)){n++;console.log(p+':'+(i+1))}});process.exit(n?1:0)" $(git ls-files -co --exclude-standard)`
    - No `.rs` file over 400 lines of code before its `#[cfg(test)]` module. Check with
-     `for f in $(git ls-files -co --exclude-standard '*.rs'); do n=$(awk '/^[[:space:]]*#\[cfg\(test\)\]/{exit} END{print NR}' "$f"); [ "$n" -gt 400 ] && echo "$f: $n"; done`
+     `for f in $(git ls-files -co --exclude-standard '*.rs'); do [ -f "$f" ] || continue; n=$(awk '/^[[:space:]]*#\[cfg\(test\)\]/{exit} END{print NR}' "$f"); [ "$n" -gt 400 ] && echo "$f: $n"; done`
 6. **Worklog**: if the change carries a decision, `.worklog/README.md` has the entry and stays under 200 lines.
    Check with `wc -l .worklog/README.md`.
 7. **README**: if the change adds or changes a feature, route, command or env var, `README.md` documents it, and its

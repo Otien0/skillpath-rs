@@ -1,0 +1,84 @@
+//! The HTML pages: the form creates a profile, mistakes re-render the form with a 400.
+
+mod common;
+
+use axum::http::StatusCode;
+use common::{IN_MEMORY, app, get, post_form, send};
+
+const FORM: &str = "name=Ada&years_experience=6&goal_kind=stack&goal_title=Rust+backend\
+    &targets=Rust%2C+PostgreSQL\
+    &skill=Go&level=4&years=3&skill=Elixir&level=2&years=&skill=&level=&years=";
+
+#[tokio::test]
+async fn home_shows_the_form_with_graph_skill_suggestions() {
+    let app = app(IN_MEMORY).await;
+    let page = send(&app, get("/")).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(
+        page.body
+            .contains(r#"<form method="post" action="/profiles">"#)
+    );
+    assert!(page.body.contains(r#"<option value="PostgreSQL">"#));
+}
+
+#[tokio::test]
+async fn submitting_the_form_creates_a_profile_and_redirects() {
+    let app = app(IN_MEMORY).await;
+    let created = send(&app, post_form("/profiles", FORM)).await;
+    assert_eq!(created.status, StatusCode::SEE_OTHER, "{}", created.body);
+    assert_eq!(created.location(), "/profiles/1");
+
+    let page = send(&app, get("/profiles/1")).await;
+    assert_eq!(page.status, StatusCode::OK);
+    for text in ["Ada", "Rust backend", "Elixir", "custom", "●●●●○"] {
+        assert!(page.body.contains(text), "profile page lacks {text:?}");
+    }
+    assert!(
+        send(&app, get("/"))
+            .await
+            .body
+            .contains(r#"href="/profiles/1""#)
+    );
+}
+
+#[tokio::test]
+async fn a_bad_form_is_re_rendered_with_the_error() {
+    let app = app(IN_MEMORY).await;
+    let form = FORM.replace("level=4", "level=7");
+    let page = send(&app, post_form("/profiles", &form)).await;
+    assert_eq!(page.status, StatusCode::BAD_REQUEST);
+    assert!(page.body.contains("level must be 1 to 5, got 7"));
+    assert!(
+        page.body.contains(r#"value="Rust backend""#),
+        "input should be kept"
+    );
+}
+
+#[tokio::test]
+async fn unknown_profiles_render_an_html_404() {
+    let app = app(IN_MEMORY).await;
+    let page = send(&app, get("/profiles/9")).await;
+    assert_eq!(page.status, StatusCode::NOT_FOUND);
+    assert!(page.body.contains("profile 9 not found"));
+    assert!(page.body.starts_with("<!DOCTYPE html>"));
+}
+
+#[tokio::test]
+async fn a_non_form_body_gets_an_html_415() {
+    let app = app(IN_MEMORY).await;
+    let page = send(&app, common::post_json("/profiles", "{}")).await;
+    assert_eq!(page.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert!(page.body.starts_with("<!DOCTYPE html>"));
+}
+
+#[tokio::test]
+async fn a_row_with_a_level_but_no_skill_name_is_reported() {
+    let app = app(IN_MEMORY).await;
+    let form = FORM.replace("skill=Go&", "skill=&");
+    let page = send(&app, post_form("/profiles", &form)).await;
+    assert_eq!(page.status, StatusCode::BAD_REQUEST);
+    assert!(
+        page.body
+            .contains("skill row 1 has a level or years but no skill name")
+    );
+}

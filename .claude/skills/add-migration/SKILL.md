@@ -5,8 +5,8 @@ argument-hint: "<short_snake_name> <what changes>"
 ---
 Add a migration for: $ARGUMENTS
 
-1. Name it `migrations/<UTC yyyymmddHHMMSS>_<short_snake_name>.sql`. Get the timestamp with
-   `date -u +%Y%m%d%H%M%S`. Never modify an older migration file, even a local one that has already been applied.
+1. Name it `migrations/<NNNN>_<short_snake_name>.sql`, where NNNN is the highest existing number plus one, zero-padded
+   (`ls migrations`). Never timestamp it (no dates in the repo, D5). Never modify an older migration file.
 2. Write plain SQLite DDL. Use `STRICT` tables, `INTEGER PRIMARY KEY`, `NOT NULL` unless the column really is
    optional, `CHECK` for enums and ranges, `REFERENCES ... ON DELETE CASCADE`, and
    `CREATE INDEX` on each foreign-key column.

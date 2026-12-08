@@ -20,7 +20,7 @@ at startup. The LLM is reached over HTTPS with reqwest. No other services are in
 | `domain` | `SkillGraph`, profile and goal types, gap analysis, path ordering, versions and diff, progress | **no** |
 | `store` | pool, migrations, plain query functions (no repository traits); row ↔ domain conversions (`TryFrom`) | yes |
 | `advisor` | `PathAdvisor` trait, `LlmAdvisor`, `RuleAdvisor`, fallback wrapper | yes (LLM) |
-| `http` | handlers (thin), request/response DTOs, HTML pages | yes |
+| `http` | thin handlers, maud views, extractors that turn bad input into 400 | yes |
 
 `domain` is pure and fully unit-tested. Everything else is tested via `tower::ServiceExt::oneshot` against an
 in-memory database, with a stub advisor.
@@ -30,7 +30,8 @@ in-memory database, with a stub advisor.
 - `SkillId(i64)` and `Skill { id, name, parent: Option<SkillId>, source: Graph | Custom }`.
 - `SkillGraph`: every skill indexed by id and by case-insensitive name, plus parent/child links. Built in two passes
   (insert all, then link) because `skills.json` lists some children before their parents. Rust and Elixir are missing
-  from the graph, so custom skills are first-class.
+  from the graph, so custom skills are first-class. Lookups first map common aliases to the graph's spelling
+  (`domain::alias`: "Go" to "Golang", "Postgres" to "PostgreSQL").
 - `Profile { name, years_experience, goal: Goal, skills: Vec<UserSkill> }`.
 - `UserSkill { skill, level: Level (1 to 5, TryFrom<u8>), years }`.
 - `Goal { kind: Role | Project | Stack, title, targets: Vec<SkillId> }`.
@@ -55,7 +56,9 @@ progress_events id PK, profile_id → profiles, path_id → paths, skill_id NULL
                 path_changed), at
 ```
 
-Graph skills keep their ids from `skills.json` (upserted at startup). Custom skills get new ids from SQLite. Paths are
+Graph skills keep their ids from `skills.json` (upserted at startup; graph ids must be below 1,000,000). Custom skills
+get ids from 1,000,000 up, so the two never collide. If a later `skills.json` adds a skill a user already created, the
+custom row is promoted to the graph id and `ON UPDATE CASCADE` carries every profile link along. Paths are
 **append-only**: a change creates a new version and never edits an old one. A new version and its steps are written in
 one transaction.
 

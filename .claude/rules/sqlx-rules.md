@@ -6,8 +6,8 @@ paths:
 ---
 # sqlx + SQLite rules
 
-- Migrations live in `migrations/` as `<timestamp>_<name>.sql` and are embedded with `sqlx::migrate!()`, then run at
-  startup. **Never edit an applied migration**; add a new one (use `/add-migration`).
+- Migrations live in `migrations/` as `NNNN_<name>.sql` (numbered, never timestamped: no dates in the repo, D5) and
+  are embedded with `sqlx::migrate!()`, then run at startup. **Never edit an applied migration**; add a new one (use `/add-migration`).
 - Use runtime `sqlx::query_as::<_, Row>(..)` with `#[derive(sqlx::FromRow)]`, not the `query!` macros. The macros need
   a live DB or `cargo sqlx prepare` at build time, and judges must be able to `cargo run` with no setup (decision D1).
 - Always bind parameters (`.bind(x)`, `?` placeholders). Never `format!` values into SQL.

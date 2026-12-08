@@ -11,7 +11,7 @@ the phase built, and any decision is logged. Then the user commits.
 | Order | Phase | Scope |
 |---|---|---|
 | 1 | P0 | Foundation (done) |
-| 2 | P1 | Skill profile + persistence |
+| 2 | P1 | Skill profile + persistence (done) |
 | 3 | P2 | Gap analysis |
 | 4 | P3 | Learning path + progress check |
 | 5 | P4 | Agent feature + failure handling |
@@ -25,7 +25,7 @@ extensions can appear in the video.
 - Done: the crate scaffold with config, errors, a health route and a test (D1). Agent config: AGENTS.md, hooks,
   rules, skills and a reviewer (D2). README, requirements, this plan and the system design.
 
-## P1: Skill profile + persistence (capability 1)
+## P1: Skill profile + persistence (capability 1; done)
 - sqlx pool and the first migration (skills, profiles, profile_skills, goal_targets). `skills.json` is loaded at startup
   into `SkillGraph` and the `skills` table.
 - API to create and read a profile: skills with level 1 to 5 and years, years of experience, and a goal (kind, title,

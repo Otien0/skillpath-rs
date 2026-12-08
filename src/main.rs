@@ -15,8 +15,11 @@ async fn main() -> anyhow::Result<()> {
         .await
         .with_context(|| format!("could not bind {}", config.bind_addr))?;
 
-    tracing::info!(addr = %config.bind_addr, "skillpath listening");
-    axum::serve(listener, app(AppState::new(config)))
+    let addr = config.bind_addr;
+    let state = AppState::init(&config).await.context("startup failed")?;
+
+    tracing::info!(%addr, "skillpath listening");
+    axum::serve(listener, app(state))
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("server error")

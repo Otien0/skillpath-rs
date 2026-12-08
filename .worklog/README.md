@@ -109,6 +109,63 @@ The first command should list the commits for that decision. The second should s
 - **Commits:** (fill in after you commit)
 - **Looking back:**
 
+### D4. Server-rendered HTML with maud
+
+- **When:** day 5
+- **Area:** interface
+- **Context:** the demo needs a UI for all five capabilities; the JSON API alone is hard to show on video.
+- **Options considered:** a JS single-page app; askama templates (Jinja-like files); maud (`html!` macro in Rust).
+- **Choice:** maud 0.27 with its `axum` feature, plus a few lines of inline CSS. No JavaScript.
+- **Why:** markup is type-checked Rust, escapes interpolated text by default, and needs no template files or build
+  step. It shares `axum-core` 0.5 with axum 0.8, so `Markup` is a response directly. Trade-off: large pages
+  must be split into small functions (60-line lint), and designers can't edit templates.
+- **Agent's role:** the agent compared options from the maud and askama docs and confirmed the `axum-core` version
+  match in the resolved dependency tree before choosing.
+- **Commits:** (fill in after you commit)
+- **Looking back:**
+
+### D5. Persistence: bundled SQLite, graph synced parents first, custom skills by case-insensitive name
+
+- **When:** day 5
+- **Area:** data
+- **Context:** profiles must survive restarts, and skills outside the graph (Rust, Elixir) must work like graph skills.
+- **Options considered:** in-memory state; a JSON file; SQLite via sqlx. For custom skills: a separate table, or
+  one `skills` table with a `source` column.
+- **Choice:** SQLite via sqlx 0.9 with only the `sqlite-bundled` feature (the umbrella `sqlite` feature also turns
+  on extension loading). One `skills` table: graph rows upserted at startup in parent-first order (the file lists
+  some children first, and the foreign key is checked per row); unknown names become `custom` rows, unique by
+  `COLLATE NOCASE`, with ids from 1,000,000 so they never collide with graph ids. If the graph later gains a name a
+  user added, sync promotes that row and `ON UPDATE CASCADE` moves profile links with it. Migrations are numbered
+  (`0001_...`), not timestamped, so no dates live in the repo. A small alias table in `domain` maps common names
+  to the graph's spelling ("Go" to "Golang", "Postgres" to "PostgreSQL") before lookup, so they don't become duplicates.
+- **Why:** zero setup for judges (SQLite is compiled in), real foreign keys and `CHECK`s back the domain rules, and
+  one table lets later phases treat both skill kinds alike. Trade-off: SQLite's NOCASE folds ASCII only, so the
+  domain uses ASCII case folding too.
+- **Agent's role:** the agent read the sqlx 0.9 changelog and source, and found the bundling and `SqlSafeStr`
+  changes plus the migration filename rule there. The `rust-reviewer` subagent caught that custom ids
+  (max + 1) could collide with future graph ids; the reserved range and promotion came from that review. A smoke test
+  showed "Go" turning into a custom skill (the graph says "Golang"), which led to the alias table.
+- **Commits:** (fill in after you commit)
+- **Looking back:**
+
+### D6. Parse input into domain types at the edge; every bad input is a 400
+
+- **When:** day 5
+- **Area:** architecture, API
+- **Context:** P1 requires bad input (level 7, unknown goal kind) to return 400. axum's `Json` returns 422 for
+  data errors, and validation scattered across handlers is easy to miss.
+- **Options considered:** raw request DTOs validated in handlers; domain types that can't hold invalid values,
+  deserialized directly.
+- **Choice:** newtypes with `#[serde(try_from)]` (`Level`, `Years`, `SkillName`) and `NewProfile` built through one
+  constructor that also checks duplicates and limits; `deny_unknown_fields`. An `ApiJson` extractor
+  (`#[derive(FromRequest)]` via `Json`) turns any rejection into our JSON error with 400.
+- **Why:** "parse, don't validate": once a `NewProfile` exists it is valid, and the API and the HTML form share
+  the same constructor. Trade-off: serde error messages are less friendly than hand-written ones.
+- **Agent's role:** the agent confirmed the 422 default in axum's rejection source and used the documented
+  derive pattern rather than a hand-written extractor.
+- **Commits:** (fill in after you commit)
+- **Looking back:**
+
 ## Anything else
 
 Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.

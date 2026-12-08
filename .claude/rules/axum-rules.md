@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/http/**/*.rs"
-  - "src/routes.rs"
+  - "src/http.rs"
   - "src/lib.rs"
   - "tests/**/*.rs"
 ---
