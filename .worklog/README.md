@@ -106,7 +106,7 @@ The first command should list the commits for that decision. The second should s
 - **Agent's role:** I set the rules. The agent wired them into AGENTS.md, the rules, a new `style-check` hook and
   `/ship-check`, renamed `db` to `store` across the docs, and proved the lint fires at 61 body lines and not at 60.
   The agent's own tool input turned escape codes into literal dashes twice; the new hook caught it.
-- **Commits:** (fill in after you commit)
+- **Commits:** `f6fbdd2`
 - **Looking back:**
 
 ### D4. Server-rendered HTML with maud
@@ -121,7 +121,7 @@ The first command should list the commits for that decision. The second should s
   must be split into small functions (60-line lint), and designers can't edit templates.
 - **Agent's role:** the agent compared options from the maud and askama docs and confirmed the `axum-core` version
   match in the resolved dependency tree before choosing.
-- **Commits:** (fill in after you commit)
+- **Commits:** `fe1a1a2`
 - **Looking back:**
 
 ### D5. Persistence: bundled SQLite, graph synced parents first, custom skills by case-insensitive name
@@ -145,7 +145,7 @@ The first command should list the commits for that decision. The second should s
   changes plus the migration filename rule there. The `rust-reviewer` subagent caught that custom ids
   (max + 1) could collide with future graph ids; the reserved range and promotion came from that review. A smoke test
   showed "Go" turning into a custom skill (the graph says "Golang"), which led to the alias table.
-- **Commits:** (fill in after you commit)
+- **Commits:** `fe1a1a2`
 - **Looking back:**
 
 ### D6. Parse input into domain types at the edge; every bad input is a 400
@@ -163,7 +163,7 @@ The first command should list the commits for that decision. The second should s
   the same constructor. Trade-off: serde error messages are less friendly than hand-written ones.
 - **Agent's role:** the agent confirmed the 422 default in axum's rejection source and used the documented
   derive pattern rather than a hand-written extractor.
-- **Commits:** (fill in after you commit)
+- **Commits:** `fe1a1a2`
 - **Looking back:**
 
 ## Anything else
