@@ -10,7 +10,8 @@ paths:
   The result records `produced_by` (`Llm` | `Rules { reason }`), and the UI shows it.
 - `AdvisorError` variants say what happened: `MissingApiKey`, `Timeout`, `Http(status)`, `RateLimited`, `BadJson`,
   `Invalid(reason)`. Never fail a user request because the LLM failed.
-- Budget: per-attempt timeout (~20 s), **one** retry with short backoff for timeouts, 429 and 5xx only. Never retry 4xx or invalid output.
+- Budget: per-attempt timeout (~20 s), **one** retry with short backoff for timeouts, dropped connections (refused, reset,
+  cut off mid-reply), 429 and 5xx only. Never retry other 4xx, a request we failed to build, or invalid output.
 - Ask for JSON only, and give the exact schema in the prompt. Deserialize into a typed struct with `serde`.
   Then **validate against the gap**: every skill id must be in the gap, no duplicates, every gap skill present (or explicitly
   skipped with a reason), and estimates within sane bounds. Reject the whole response on any violation.

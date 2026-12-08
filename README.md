@@ -180,7 +180,7 @@ with the reason, which the badge shows (for example `Rules: Claude timed out`). 
 | HTTP 429 | once, after `retry-after` if it fits the budget | `Claude is rate-limiting requests` |
 | HTTP 5xx (including 529 overloaded) | once, unless `x-should-retry: false` | `Claude answered HTTP 500 Internal Server Error` |
 | Other HTTP 4xx (bad key, bad request) | never | `Claude answered HTTP 401 Unauthorized` |
-| No connection | never | `could not reach Claude` |
+| Connection refused, reset or cut off (any transport error) | once | `could not reach Claude` |
 | Refusal or token cap (`stop_reason`) | never | `Claude stopped early (refusal)` |
 | Reply not JSON of the schema | never | `Claude's reply was not the expected JSON` |
 | Plan breaks a rule (see below) | never | `Claude's plan broke a rule: Docker is missing` |

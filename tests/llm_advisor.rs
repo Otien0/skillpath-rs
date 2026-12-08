@@ -5,7 +5,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::claude::{Answer, MockClaude, asked_steps, reply};
+use common::claude::{Answer, Cut, Flaky, MockClaude, asked_steps, reply};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use skillpath::{
@@ -318,6 +318,45 @@ async fn no_key_means_no_call() {
         advise(settings).await,
         Err(AdvisorError::MissingApiKey)
     ));
+    assert_eq!(mock.hits(), 0);
+}
+
+#[tokio::test]
+async fn a_dropped_connection_is_retried_once() {
+    let mock = MockClaude::start([Answer::Plan]).await;
+    let front = Flaky::start(mock.addr, 1, Cut::BeforeReply).await;
+
+    let advice = advise(mock.settings_via(&front)).await.unwrap();
+
+    assert_eq!(advice.produced_by, Advisor::Llm);
+    assert_eq!(front.dropped(), 1);
+    assert_eq!(mock.hits(), 1, "the retry got through");
+}
+
+#[tokio::test]
+async fn a_reply_cut_off_mid_body_is_retried_once() {
+    let mock = MockClaude::start([Answer::Plan]).await;
+    let front = Flaky::start(mock.addr, 1, Cut::MidBody).await;
+
+    let advice = advise(mock.settings_via(&front)).await.unwrap();
+
+    assert_eq!(advice.produced_by, Advisor::Llm);
+    assert_eq!(front.dropped(), 1);
+    assert_eq!(mock.hits(), 1, "the retry got through");
+}
+
+#[tokio::test]
+async fn a_connection_dropped_twice_is_a_network_error() {
+    let mock = MockClaude::start([Answer::Plan]).await;
+    let front = Flaky::start(mock.addr, 2, Cut::BeforeReply).await;
+
+    let outcome = advise(mock.settings_via(&front)).await;
+
+    assert!(
+        matches!(outcome, Err(AdvisorError::Network(_))),
+        "{outcome:?}"
+    );
+    assert_eq!(front.dropped(), 2, "one retry, no more");
     assert_eq!(mock.hits(), 0);
 }
 

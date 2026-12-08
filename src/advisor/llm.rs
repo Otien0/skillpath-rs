@@ -1,7 +1,7 @@
 //! [`LlmAdvisor`]: Claude through the Messages API. Rust has no official Anthropic SDK, so
 //! this is raw HTTP with reqwest, following the API's documented error and retry contract:
-//! retry only timeouts, 429 and 5xx, honor `retry-after`, and never retry when the reply
-//! says `x-should-retry: false`.
+//! retry only timeouts, dropped connections, 429 and 5xx, honor `retry-after`, and never
+//! retry when the reply says `x-should-retry: false`.
 
 mod settings;
 mod wire;
@@ -125,19 +125,22 @@ impl LlmAdvisor {
         })
     }
 
-    /// A request that failed before an HTTP status arrived: a timeout is retried, any other
-    /// transport error (no connection, TLS) is not, since a second try won't fix it.
+    /// A request that failed without a complete reply. A timeout and a dropped connection
+    /// (refused, reset, or closed before or during the reply; reqwest reports a body cut
+    /// off mid-read as a decode error) are retried, as the API's own clients do. A request
+    /// we failed to build and a redirect error are not: a second try would fail the same
+    /// way. TLS failures look like connection errors, so they get the one bounded retry.
     fn transport(&self, error: reqwest::Error) -> Failure {
         if error.is_timeout() {
-            Failure {
+            return Failure {
                 error: AdvisorError::Timeout,
                 retry_after: Some(self.settings.backoff),
-            }
-        } else {
-            Failure {
-                error: AdvisorError::Network(error),
-                retry_after: None,
-            }
+            };
+        }
+        let retryable = !(error.is_builder() || error.is_redirect());
+        Failure {
+            error: AdvisorError::Network(error),
+            retry_after: retryable.then_some(self.settings.backoff),
         }
     }
 

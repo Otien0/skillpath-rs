@@ -91,8 +91,9 @@ one transaction.
 - Request: raw HTTP to the Messages API (no official Rust SDK), `anthropic-version: 2026-10-21`, model
   `claude-opus-5-5` at low effort, the reply schema in `output_config.format`, and server-side refusal fallbacks.
 - Budget: 20 s per attempt, 45 s for everything, under the 60 s request timeout. **One** retry, only for timeouts
-  (including 408), 429 and 5xx; it waits `retry-after` (else 1 s), is skipped if that doesn't fit the budget, and never
-  happens when the reply says `x-should-retry: false`. A refusal, a 4xx or invalid output is never retried.
+  (including 408), dropped connections (refused, reset, cut off mid-reply), 429 and 5xx; it waits `retry-after`
+  (else 1 s), is skipped unless 2 s of budget remain after the wait, and never happens when the reply says
+  `x-should-retry: false`. A refusal, other 4xx, a request we failed to build, a redirect or invalid output never is.
 - Validation (`domain::path::check_plan`, pure): every skill in the gap, no duplicates, every gap skill present, no
   skill before a graph ancestor that is in the gap, 30 to 6000 minutes (rounded up to 30-minute sessions), a
   non-blank rationale and texts under 400 characters. Any violation rejects the **whole** plan.
@@ -108,7 +109,9 @@ one transaction.
   never logged or stored. Prompts are not logged.
 - Demo: `SKILLPATH_FORCE_LLM_FAILURE=timeout|bad_json`, dev builds only (a release build refuses to start with it).
 - Tests: a stub per error variant for the fallback, and the real `LlmAdvisor` against a scripted local Messages API
-  (retry, budget, refusal, bad JSON, rule violations, no key, no connection, forced failures).
+  (retry, budget, refusal, bad JSON, rule violations, no key, connections dropped before and during the reply,
+  refused connections, forced failures), and
+  an end-to-end race: the gap changes while Claude is planning, and the save falls back to the rules for the new gap.
 
 ## Open decisions (each gets a D-id in the worklog when made)
 
