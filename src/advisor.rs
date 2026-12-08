@@ -22,7 +22,7 @@ pub use rules::RuleAdvisor;
 
 use crate::domain::{
     gap::Gap,
-    path::{Advisor, PlanViolation, PlannedStep},
+    path::{Advisor, LearningPath, PlanViolation, PlannedStep},
     profile::Profile,
     skill::SkillGraph,
 };
@@ -30,12 +30,25 @@ use crate::domain::{
 /// The fallback reason when the gap changed while the LLM was planning for the old one.
 pub const GAP_CHANGED: &str = "the gap changed while Claude was planning";
 
-/// What an advisor plans from: the developer, the skill graph and the gap to close.
+/// What an advisor plans from: the developer, the skill graph, the gap to close and the
+/// developer's current path, if any.
 #[derive(Debug, Clone, Copy)]
 pub struct AdviceRequest<'a> {
     pub graph: &'a SkillGraph,
     pub profile: &'a Profile,
     pub gap: &'a Gap,
+    /// The latest version of the path, which a new plan replaces (decision D10).
+    pub previous: Option<&'a LearningPath>,
+}
+
+impl<'a> AdviceRequest<'a> {
+    /// The previous version when the LLM made it: the plan whose estimates a new LLM plan
+    /// keeps where nothing changed (decision D10). A rule plan is no anchor: its estimates
+    /// are the baseline every request already carries.
+    pub fn anchor(&self) -> Option<&'a LearningPath> {
+        self.previous
+            .filter(|path| path.produced_by == Advisor::Llm)
+    }
 }
 
 /// A planned path and the advisor that produced it.

@@ -46,6 +46,9 @@ in-memory database, with a stub advisor.
   `moved` excludes the longest run of steps that kept their relative order.
 - `PathReport { path, next, progress: Progress, changes: Option<PathDiff>, history: Vec<ProgressEvent> }`: what the
   API returns and the page shows.
+- `StudySession { day: Day, skill, minutes: StudyMinutes (5 to 240) }` and `Today { day, daily_minutes, focus,
+  logged_today, left_today, rhythm: FirstDay | OnTrack | MissedOne | WelcomeBack { days_away }, streak,
+  days_to_finish }`, from the pure `Today::new(path, sessions, day, daily)` (P6, D10).
 
 ## Tables (SQLite, `STRICT`; an index on each foreign key)
 
@@ -61,6 +64,7 @@ path_steps      id PK, path_id → paths, position, skill_id → skills, est_min
                 rationale; UNIQUE(path_id, position)
 progress_events id PK, profile_id → profiles, path_id → paths, skill_id NULL, kind CHECK(done|undone|skipped|
                 path_changed), at
+study_sessions  id PK, profile_id → profiles, skill_id → skills, day (YYYY-MM-DD, UTC), minutes CHECK(5 to 240)
 ```
 
 Graph skills keep their ids from `skills.json` (upserted at startup; graph ids must be below 1,000,000). Custom skills
@@ -112,6 +116,18 @@ one transaction.
   (retry, budget, refusal, bad JSON, rule violations, no key, connections dropped before and during the reply,
   refused connections, forced failures), and
   an end-to-end race: the gap changes while Claude is planning, and the save falls back to the rules for the new gap.
+
+## Extensions (P6; decision D10)
+
+- Steady replans: `AdviceRequest.previous` carries the latest version. When the LLM made it (`anchor()`), the prompt
+  shows each step's previous position and minutes, and after `check_plan` the pure `path::steady` restores any step
+  whose estimate moved by 25% or less with its skip hint unchanged. Rule plans are never anchors, and the rules ignore it.
+  The band applies whatever the reason for the move; a profile can't be edited yet, so the inputs that would justify a
+  small re-estimate (a new known skill, a level change) can't change under a step today.
+- Daily practice: sessions are logged against the next `Todo` step on the current UTC day. The clock is read once per
+  request through `AppState::today` (a plain `fn() -> Day` that tests pin; the domain gets a `Day`); `Day` converts with Hinnant's public-domain civil-date
+  algorithms, round-trip tested over 800 years. `Today::new` counts logged time against each step's estimate,
+  keeps the streak alive until the day ends, and never raises the daily target after a miss.
 
 ## Open decisions (each gets a D-id in the worklog when made)
 

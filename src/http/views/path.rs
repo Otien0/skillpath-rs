@@ -163,7 +163,7 @@ fn names(skills: &[Skill]) -> String {
 }
 
 /// Minutes as "45 min", "10 h" or "7 h 30 min".
-fn duration(minutes: u32) -> String {
+pub(super) fn duration(minutes: u32) -> String {
     match (minutes / 60, minutes % 60) {
         (0, m) => format!("{m} min"),
         (h, 0) => format!("{h} h"),

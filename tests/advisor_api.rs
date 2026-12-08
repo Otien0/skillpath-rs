@@ -6,8 +6,8 @@ mod common;
 use axum::{Router, http::StatusCode};
 use common::{
     ADA, IN_MEMORY,
-    claude::{Answer, MockClaude},
-    config, get, post_json, send,
+    claude::{Answer, MockClaude, asked_steps},
+    config, delete, get, post_json, send,
 };
 use serde_json::{Value, json};
 use skillpath::{
@@ -188,4 +188,141 @@ async fn a_gap_change_while_claude_plans_gets_the_rule_plan_for_the_new_gap() {
         .collect();
     assert_eq!(names, ["Rust", "SQL", "PostgreSQL", "Docker"]);
     assert_eq!(mock.hits(), 1);
+}
+
+/// Claude's plan with no skip hints.
+fn no_skips(steps: Vec<Value>) -> Vec<Value> {
+    steps
+        .into_iter()
+        .map(|mut step| {
+            step["skip_reason"] = Value::Null;
+            step
+        })
+        .collect()
+}
+
+/// [`no_skips`], reworded, with every estimate `percent` of what Claude first said.
+fn rescaled(steps: Vec<Value>, percent: u64) -> Vec<Value> {
+    no_skips(steps)
+        .into_iter()
+        .map(|mut step| {
+            let minutes = step["minutes"].as_u64().unwrap();
+            step["minutes"] = json!(minutes * percent / 100);
+            step["rationale"] = json!("Reworded by a second run.");
+            step
+        })
+        .collect()
+}
+
+/// Run-to-run noise: 10% more and new words.
+fn drifted(steps: Vec<Value>) -> Vec<Value> {
+    rescaled(steps, 110)
+}
+
+/// A real change: twice the time.
+fn doubled(steps: Vec<Value>) -> Vec<Value> {
+    rescaled(steps, 200)
+}
+
+fn names(report: &Value, list: &str) -> Vec<String> {
+    report["changes"][list]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            s["skill"]["name"]
+                .as_str()
+                .unwrap_or_else(|| s["name"].as_str().unwrap())
+                .to_owned()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_replan_keeps_claudes_estimates_unless_they_really_change() {
+    let mock = MockClaude::start([
+        Answer::PlanWith(no_skips),
+        Answer::PlanWith(drifted),
+        Answer::PlanWith(doubled),
+    ])
+    .await;
+    let app = app_with(mock.settings()).await;
+    let v1 = build(&app).await;
+    assert!(
+        asked_steps(&mock.first().body)
+            .iter()
+            .all(|s| s.get("previous").is_none()),
+        "a first plan has nothing to anchor to"
+    );
+
+    // Docker joins the gap; Claude rewords and nudges the other estimates by 10%.
+    let added = send(
+        &app,
+        post_json("/api/profiles/1/gap/skills", r#"{"name": "Docker"}"#),
+    )
+    .await;
+    assert_eq!(added.status, StatusCode::OK, "{}", added.body);
+    let asked = asked_steps(&mock.first().body);
+    assert_eq!(asked[0]["previous"], json!({"position": 1, "minutes": 600}));
+    assert_eq!(asked[2]["previous"]["position"], 3);
+    assert!(asked[3].get("previous").is_none(), "Docker is new");
+
+    let v2 = send(&app, get("/api/profiles/1/path")).await.json();
+    assert_eq!(v2["path"]["version"], 2);
+    assert_eq!(names(&v2, "added"), ["Docker"]);
+    assert!(names(&v2, "re_estimated").is_empty(), "{}", v2["changes"]);
+    assert!(names(&v2, "moved").is_empty(), "{}", v2["changes"]);
+    for i in 0..3 {
+        assert_eq!(
+            v2["path"]["steps"][i]["rationale"],
+            v1["path"]["steps"][i]["rationale"]
+        );
+    }
+
+    // Docker leaves again, and this time Claude doubles every estimate: that shows.
+    let removed = send(
+        &app,
+        delete(&format!("/api/profiles/1/gap/skills/{DOCKER}")),
+    )
+    .await;
+    assert_eq!(removed.status, StatusCode::OK, "{}", removed.body);
+    let v3 = send(&app, get("/api/profiles/1/path")).await.json();
+    assert_eq!(v3["path"]["version"], 3);
+    assert_eq!(names(&v3, "removed"), ["Docker"]);
+    assert_eq!(names(&v3, "re_estimated"), ["Rust", "SQL", "PostgreSQL"]);
+    assert_eq!(v3["path"]["steps"][0]["est_minutes"], 1200);
+}
+
+#[tokio::test]
+async fn a_rule_path_is_no_anchor_for_claude() {
+    let mock = MockClaude::start([
+        Answer::Status(500, &[]),
+        Answer::Status(500, &[]),
+        Answer::PlanWith(drifted),
+    ])
+    .await;
+    let app = app_with(mock.settings()).await;
+    let v1 = build(&app).await;
+    assert_eq!(v1["path"]["produced_by"]["kind"], "rules");
+
+    let added = send(
+        &app,
+        post_json("/api/profiles/1/gap/skills", r#"{"name": "Docker"}"#),
+    )
+    .await;
+    assert_eq!(added.status, StatusCode::OK, "{}", added.body);
+    assert_eq!(mock.hits(), 3);
+    mock.first();
+    mock.first();
+    assert!(
+        asked_steps(&mock.first().body)
+            .iter()
+            .all(|s| s.get("previous").is_none())
+    );
+    let v2 = send(&app, get("/api/profiles/1/path")).await.json();
+    assert_eq!(v2["path"]["produced_by"]["kind"], "llm");
+    assert_eq!(
+        v2["path"]["steps"][0]["rationale"],
+        "Reworded by a second run."
+    );
 }

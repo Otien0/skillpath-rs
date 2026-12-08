@@ -126,6 +126,7 @@ mod tests {
             graph: &g,
             profile: &p,
             gap: &gap,
+            previous: None,
         };
         let rule_steps = RuleAdvisor.plan(&request);
 
@@ -153,6 +154,7 @@ mod tests {
             graph: &g,
             profile: &p,
             gap: &gap,
+            previous: None,
         };
         let advice = FallbackAdvisor::new(RuleAdvisor).advise(&request).await;
         assert_eq!(advice.produced_by, Advisor::RULES);
@@ -168,6 +170,7 @@ mod tests {
             graph: &g,
             profile: &p,
             gap: &gap,
+            previous: None,
         };
         let advice = FallbackAdvisor::new(Unreachable).advise(&request).await;
         assert_eq!(advice, Advice::rules(&request, None));
@@ -183,6 +186,7 @@ mod tests {
             graph: &g,
             profile: &p,
             gap: &gap,
+            previous: None,
         };
         let llm = Advice {
             steps: Vec::new(),

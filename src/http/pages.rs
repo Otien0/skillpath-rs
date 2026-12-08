@@ -17,6 +17,7 @@ use crate::{
     domain::{
         gap::NewGapSkill,
         path::StepUpdate,
+        practice::NewSession,
         profile::{NewProfile, ProfileId},
         skill::SkillId,
     },
@@ -39,6 +40,7 @@ pub(crate) fn router() -> Router<AppState> {
             "/profiles/{id}/path/steps/{skill_id}",
             post(set_step_status),
         )
+        .route("/profiles/{id}/sessions", post(log_session))
 }
 
 async fn index(State(state): State<AppState>) -> Result<Markup, PageError> {
@@ -68,10 +70,14 @@ async fn show(
     State(state): State<AppState>,
     PagePath(id): PagePath<ProfileId>,
 ) -> Result<Markup, PageError> {
-    let (profile, gap) = flow::profile_with_gap(&state, id).await?;
-    let report = flow::report_of(&state, id).await?;
-    let skills = store::skills::list(state.pool()).await?;
-    Ok(views::profile(&profile, &gap, report.as_ref(), &skills))
+    let page = flow::page_of(&state, id).await?;
+    Ok(views::profile(
+        &page.profile,
+        &page.gap,
+        page.report.as_ref(),
+        page.today.as_ref(),
+        &page.skills,
+    ))
 }
 
 /// Adds a skill to the gap (or restores a removed one), then shows the profile again (303).
@@ -110,6 +116,16 @@ async fn set_step_status(
 ) -> Result<Redirect, PageError> {
     flow::set_step(&state, id, skill, update.status).await?;
     Ok(back_to(id, "path"))
+}
+
+/// Logs study time against the next step, then shows today's plan (303).
+async fn log_session(
+    State(state): State<AppState>,
+    PagePath(id): PagePath<ProfileId>,
+    PageForm(new): PageForm<NewSession>,
+) -> Result<Redirect, PageError> {
+    flow::log_session(&state, id, new.minutes).await?;
+    Ok(back_to(id, "today"))
 }
 
 /// The profile page, scrolled to `section`.

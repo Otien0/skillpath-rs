@@ -17,9 +17,10 @@ use crate::{
     domain::{
         gap::{self, Gap},
         path::{LearningPath, StepStatus},
+        practice::{Day, StudyMinutes, StudySession, Today},
         profile::{Profile, ProfileId, SkillName},
         progress::PathReport,
-        skill::SkillId,
+        skill::{Skill, SkillId},
     },
     error::AppError,
     store::{self, WriteTx, paths::StatusChange},
@@ -27,6 +28,17 @@ use crate::{
 
 /// How many recent events a path report includes.
 const HISTORY: u32 = 8;
+
+/// Everything the profile page shows.
+pub(super) struct ProfilePage {
+    pub profile: Profile,
+    pub gap: Gap,
+    pub report: Option<PathReport>,
+    /// Today's practice plan; `None` before the first path.
+    pub today: Option<Today>,
+    /// Every skill, for the name suggestions.
+    pub skills: Vec<Skill>,
+}
 
 /// The outcome of [`build_path`].
 pub(super) enum Built {
@@ -119,7 +131,10 @@ pub(super) async fn remove_from_gap(
 /// failure; [`AppError::Internal`] if the path can't be read back after saving.
 pub(super) async fn build_path(state: &AppState, id: ProfileId) -> Result<Built, AppError> {
     let (profile, gap) = profile_with_gap(state, id).await?;
-    let created = plan_and_save(state, &profile, &gap).await?.is_some();
+    let previous = store::paths::latest(state.pool(), id).await?;
+    let created = plan_and_save(state, &profile, &gap, previous.as_ref())
+        .await?
+        .is_some();
     let report = report_of(state, id)
         .await?
         .ok_or_else(|| anyhow!("profile {id} has no path right after saving one"))?;
@@ -171,6 +186,77 @@ pub(super) async fn report_of(
     Ok(Some(PathReport::new(latest, previous.as_ref(), history)))
 }
 
+/// Profile `id`'s plan for today: the step to study, the daily rhythm and the forecast.
+///
+/// # Errors
+/// [`AppError::NotFound`] if there is no such profile or it has no path yet;
+/// [`AppError::Store`] on a database failure.
+pub(super) async fn today_of(state: &AppState, id: ProfileId) -> Result<Today, AppError> {
+    let path = latest_path(state, id).await?;
+    today_for(state, id, &path, state.today()).await
+}
+
+/// Profile `id`'s page: the profile, its gap, its path report, today's plan and the skills.
+///
+/// # Errors
+/// [`AppError::NotFound`] if there is no such profile; [`AppError::Store`] on a database failure.
+pub(super) async fn page_of(state: &AppState, id: ProfileId) -> Result<ProfilePage, AppError> {
+    let (profile, gap) = profile_with_gap(state, id).await?;
+    let report = report_of(state, id).await?;
+    let today = match &report {
+        Some(report) => Some(today_for(state, id, &report.path, state.today()).await?),
+        None => None,
+    };
+    let skills = store::skills::list(state.pool()).await?;
+    Ok(ProfilePage {
+        profile,
+        gap,
+        report,
+        today,
+        skills,
+    })
+}
+
+/// Today's plan for profile `id`, whose latest path is `path`, on `day`.
+async fn today_for(
+    state: &AppState,
+    id: ProfileId,
+    path: &LearningPath,
+    day: Day,
+) -> Result<Today, AppError> {
+    let sessions = store::sessions::list(state.pool(), id).await?;
+    Ok(Today::new(path, &sessions, day, StudyMinutes::DAILY))
+}
+
+/// Logs `minutes` of study today against the step that is next on profile `id`'s path,
+/// and returns the updated plan for today. The read and the insert are not one
+/// transaction: a step marked done in between still gets the session, which only adds
+/// to that skill's logged time.
+///
+/// # Errors
+/// [`AppError::NotFound`] if there is no such profile or it has no path yet;
+/// [`AppError::Conflict`] if every step is done or skipped; [`AppError::Store`] on a
+/// database failure.
+pub(super) async fn log_session(
+    state: &AppState,
+    id: ProfileId,
+    minutes: StudyMinutes,
+) -> Result<Today, AppError> {
+    let path = latest_path(state, id).await?;
+    let day = state.today();
+    let session = StudySession::on_next_step(&path, day, minutes)?;
+    store::sessions::record(state.pool(), id, &session).await?;
+    today_for(state, id, &path, day).await
+}
+
+/// Profile `id`'s latest path.
+async fn latest_path(state: &AppState, id: ProfileId) -> Result<LearningPath, AppError> {
+    find_profile(state, id).await?;
+    store::paths::latest(state.pool(), id)
+        .await?
+        .ok_or_else(|| no_path(id))
+}
+
 /// The error for a profile that has no path yet.
 pub(super) fn no_path(id: ProfileId) -> AppError {
     AppError::NotFound {
@@ -195,32 +281,38 @@ async fn finish_gap_change(
     before: &Gap,
 ) -> Result<Gap, AppError> {
     let after = gap_in(state, &mut tx, profile).await?;
-    let has_path = store::paths::exists(&mut tx, profile.id).await?;
+    let previous = store::paths::latest_in(&mut tx, profile.id).await?;
     tx.commit().await?;
-    if has_path
+    if let Some(previous) = &previous
         && after != *before
-        && let Err(error) = plan_and_save(state, profile, &after).await
+        && let Err(error) = plan_and_save(state, profile, &after, Some(previous)).await
     {
-        tracing::error!(profile = %profile.id, %error, "replan after a gap change failed");
+        // Debug output keeps the source chain that the client-facing message hides.
+        tracing::error!(profile = %profile.id, error = ?error, "replan after a gap change failed");
     }
     Ok(after)
 }
 
-/// Asks the advisor to plan `gap` (with no transaction open), then saves the plan in one
-/// write transaction. If the gap changed in the meantime, the rule plan for the gap as it
-/// is now is saved instead (see [`Advice::redo_with_rules`](crate::advisor::Advice::redo_with_rules)).
+/// Asks the advisor to plan `gap` (with no transaction open, showing it `previous`, the
+/// latest path, so an LLM plan can keep what still fits), then saves the plan in one write
+/// transaction. If the gap changed in the meantime, the rule plan for the gap as it is now
+/// is saved instead (see [`Advice::redo_with_rules`](crate::advisor::Advice::redo_with_rules)).
 async fn plan_and_save(
     state: &AppState,
     profile: &Profile,
     gap: &Gap,
+    previous: Option<&LearningPath>,
 ) -> Result<Option<LearningPath>, AppError> {
-    let advice = state.advisor().advise(&request(state, profile, gap)).await;
+    let advice = state
+        .advisor()
+        .advise(&request(state, profile, gap, previous))
+        .await;
     let mut tx = WriteTx::begin(state.pool()).await?;
     let current = gap_in(state, &mut tx, profile).await?;
     let advice = if current == *gap {
         advice
     } else {
-        advice.redo_with_rules(&request(state, profile, &current))
+        advice.redo_with_rules(&request(state, profile, &current, previous))
     };
     let saved =
         store::paths::save_plan(&mut tx, profile.id, advice.steps, advice.produced_by).await?;
@@ -228,10 +320,16 @@ async fn plan_and_save(
     Ok(saved)
 }
 
-fn request<'a>(state: &'a AppState, profile: &'a Profile, gap: &'a Gap) -> AdviceRequest<'a> {
+fn request<'a>(
+    state: &'a AppState,
+    profile: &'a Profile,
+    gap: &'a Gap,
+    previous: Option<&'a LearningPath>,
+) -> AdviceRequest<'a> {
     AdviceRequest {
         graph: state.graph(),
         profile,
         gap,
+        previous,
     }
 }

@@ -189,7 +189,10 @@ impl PathAdvisor for LlmAdvisor {
             }
         };
         let proposed = wire::parse_plan(&reply)?;
-        let steps = path::check_plan(request.graph, request.gap, proposed)?;
+        let mut steps = path::check_plan(request.graph, request.gap, proposed)?;
+        if let Some(anchor) = request.anchor() {
+            steps = path::steady(steps, anchor);
+        }
         Ok(Advice {
             steps,
             produced_by: Advisor::Llm,

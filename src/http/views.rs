@@ -4,10 +4,12 @@ use maud::{DOCTYPE, Markup, PreEscaped, html};
 
 mod gap;
 mod path;
+mod today;
 
 use super::form::{ProfileForm, SKILL_ROWS};
 use crate::domain::{
     gap::Gap,
+    practice::Today,
     profile::{GoalKind, Level, Profile, ProfileSummary, UserSkill},
     progress::PathReport,
     skill::{Skill, SkillSource},
@@ -58,6 +60,10 @@ ol.steps li.done .name, ol.steps li.skipped .name { text-decoration: line-throug
 .rationale { margin: .2rem 0 0; color: var(--muted); font-size: .9rem; }
 .skip-hint { margin: .2rem 0 0; font-size: .9rem; color: #7a5200; }
 button.small { margin: 0 0 0 .3rem; padding: .15rem .6rem; font-size: .85rem; }
+.rhythm { font-size: 1.05rem; margin: .2rem 0 .6rem; }
+.streak { font-weight: 700; color: var(--accent); }
+.minutes { width: 6rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 details summary { cursor: pointer; font-weight: 600; margin-top: .8rem; }
 ";
 
@@ -183,6 +189,7 @@ pub(crate) fn profile(
     profile: &Profile,
     gap: &Gap,
     report: Option<&PathReport>,
+    today: Option<&Today>,
     skills: &[Skill],
 ) -> Markup {
     let body = html! {
@@ -205,6 +212,7 @@ pub(crate) fn profile(
             }
         }
         (gap::section(profile, gap))
+        @if let Some(today) = today { (today::section(profile.id, today)) }
         (path::section(profile.id, report))
         datalist #skill-names { @for skill in skills { option value=(skill.name) {} } }
         p {

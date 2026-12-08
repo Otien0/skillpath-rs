@@ -8,6 +8,7 @@
 pub mod gaps;
 pub mod paths;
 pub mod profiles;
+pub mod sessions;
 pub mod skills;
 
 use std::{error::Error as StdError, str::FromStr, time::Duration};
@@ -152,7 +153,8 @@ mod tests {
                 "profile_skills",
                 "profiles",
                 "progress_events",
-                "skills"
+                "skills",
+                "study_sessions"
             ]
         );
     }

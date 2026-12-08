@@ -13,7 +13,12 @@ pub mod error;
 mod http;
 pub mod store;
 
-use std::{fs, io, path::PathBuf, sync::Arc};
+use std::{
+    fs, io,
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 use axum::Router;
 use sqlx::SqlitePool;
@@ -23,7 +28,10 @@ pub use config::Config;
 pub use error::AppError;
 
 use advisor::{FallbackAdvisor, LlmAdvisor};
-use domain::skill::{GraphError, SkillGraph};
+use domain::{
+    practice::Day,
+    skill::{GraphError, SkillGraph},
+};
 use store::StoreError;
 
 /// Why the service could not start.
@@ -53,6 +61,8 @@ pub enum InitError {
 #[derive(Clone)]
 pub struct AppState {
     inner: Arc<Inner>,
+    /// Today's UTC day. The only clock the app reads (for daily practice); tests pin it.
+    today: fn() -> Day,
 }
 
 struct Inner {
@@ -102,7 +112,19 @@ impl AppState {
                 graph,
                 advisor,
             }),
+            today: utc_today,
         })
+    }
+
+    /// This state with `today` as its clock, so a test can pin the day.
+    #[must_use]
+    pub fn with_clock(self, today: fn() -> Day) -> Self {
+        Self { today, ..self }
+    }
+
+    /// Today's UTC day.
+    pub fn today(&self) -> Day {
+        (self.today)()
     }
 
     /// The database pool shared by all requests.
@@ -119,6 +141,17 @@ impl AppState {
     pub fn advisor(&self) -> &FallbackAdvisor<LlmAdvisor> {
         &self.inner.advisor
     }
+}
+
+/// The current UTC day from the system clock.
+fn utc_today() -> Day {
+    let since_epoch = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "the system clock is before 1970; using 1970-01-01");
+            Duration::ZERO
+        });
+    Day::from_unix_seconds(i64::try_from(since_epoch.as_secs()).unwrap_or(i64::MAX))
 }
 
 /// Builds the application router. Kept separate from `main` so integration

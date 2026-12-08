@@ -8,6 +8,7 @@
 mod check;
 mod diff;
 mod plan;
+mod steady;
 
 use std::{collections::HashMap, fmt, str::FromStr};
 
@@ -17,6 +18,7 @@ use thiserror::Error;
 pub use check::{MAX_TEXT, PlanViolation, ProposedStep, check_plan};
 pub use diff::{PathDiff, Reestimate};
 pub use plan::{estimate, prerequisite_order, rule_plan};
+pub use steady::{DEADBAND_PERCENT, steady};
 
 use super::skill::{Skill, SkillId, UnknownVariant};
 

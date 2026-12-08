@@ -17,6 +17,7 @@ use crate::{
     domain::{
         gap::{Gap, NewGapSkill},
         path::StepUpdate,
+        practice::{NewSession, Today},
         profile::{NewProfile, Profile, ProfileId, ProfileSummary},
         progress::PathReport,
         skill::{Skill, SkillId},
@@ -41,6 +42,8 @@ pub(crate) fn router() -> Router<AppState> {
             "/api/profiles/{id}/path/steps/{skill_id}",
             put(set_step_status),
         )
+        .route("/api/profiles/{id}/today", get(get_today))
+        .route("/api/profiles/{id}/sessions", post(log_session))
 }
 
 /// `GET /api/skills`: every graph and custom skill, by name.
@@ -143,4 +146,26 @@ async fn set_step_status(
     flow::set_step(&state, id, skill, update.status)
         .await
         .map(Json)
+}
+
+/// `GET /api/profiles/{id}/today`: the step to study today, the minutes logged and left,
+/// the daily rhythm (streak, a missed day, a return) and the days the rest needs.
+/// 404 before the first build.
+async fn get_today(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<ProfileId>,
+) -> Result<Json<Today>, AppError> {
+    flow::today_of(&state, id).await.map(Json)
+}
+
+/// `POST /api/profiles/{id}/sessions` with `{"minutes": 20}` (5 to 240): logs study time
+/// today against the next step. `201 Created` with today's updated plan; 409 when every
+/// step is done or skipped.
+async fn log_session(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<ProfileId>,
+    ApiJson(new): ApiJson<NewSession>,
+) -> Result<impl IntoResponse, AppError> {
+    let today = flow::log_session(&state, id, new.minutes).await?;
+    Ok((StatusCode::CREATED, Json(today)))
 }

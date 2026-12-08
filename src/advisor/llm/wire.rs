@@ -14,7 +14,7 @@ use crate::{
     advisor::{AdviceRequest, AdvisorError},
     domain::{
         gap::{GapItem, GapReason},
-        path::{self, MAX_TEXT, Minutes, ProposedStep},
+        path::{self, LearningPath, MAX_TEXT, Minutes, ProposedStep},
         profile::Goal,
         skill::SkillId,
     },
@@ -46,7 +46,12 @@ developer as \"you\"; say why the step is here and why the estimate fits them.
 because a skill they know transfers; name that skill. Otherwise null.
 
 Order: a step must come after every `skill_id` in its `after` list. Within that rule, order \
-for the shortest route to the goal, building on what the developer knows.";
+for the shortest route to the goal, building on what the developer knows.
+
+Some steps have `previous`: the step's position and estimate in the plan you made for this \
+developer last time, which they track their progress against. Keep that estimate, and the \
+relative order of those steps, unless something in the input that bears on the step changed \
+(for example a new step it builds on, or a new known skill that transfers).";
 
 /// The request body for one advice call.
 #[derive(Serialize)]
@@ -170,6 +175,16 @@ struct StepView<'a> {
     rule_minutes: u32,
     /// Steps that must come first (graph ancestors that are also steps).
     after: Vec<SkillId>,
+    /// The step in the LLM's previous plan, if there is one (decision D10).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous: Option<PreviousView>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+struct PreviousView {
+    /// From 1, in the previous plan's order.
+    position: usize,
+    minutes: u32,
 }
 
 /// What Claude sees: the developer and the steps in the rule plan's (valid) order.
@@ -178,7 +193,9 @@ fn context<'a>(request: &AdviceRequest<'a>) -> Context<'a> {
         graph,
         profile,
         gap,
+        previous: _,
     } = *request;
+    let previous = previous_steps(request.anchor());
     let items: HashMap<SkillId, &GapItem> = gap
         .missing
         .iter()
@@ -206,6 +223,7 @@ fn context<'a>(request: &AdviceRequest<'a>) -> Context<'a> {
                 .map(|a| a.id)
                 .filter(|id| in_gap.contains(id))
                 .collect(),
+            previous: previous.get(&item.skill.id).copied(),
         })
         .collect();
 
@@ -232,6 +250,19 @@ fn context<'a>(request: &AdviceRequest<'a>) -> Context<'a> {
             .collect(),
         steps,
     }
+}
+
+/// Each step of `anchor` (the LLM's previous plan, if any) by skill.
+fn previous_steps(anchor: Option<&LearningPath>) -> HashMap<SkillId, PreviousView> {
+    anchor
+        .into_iter()
+        .flat_map(|path| path.steps.iter())
+        .zip(1..)
+        .map(|(step, position)| {
+            let minutes = step.est_minutes.get();
+            (step.skill.id, PreviousView { position, minutes })
+        })
+        .collect()
 }
 
 fn why(goal: &Goal, reason: &GapReason) -> String {

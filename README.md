@@ -9,9 +9,9 @@ if the LLM call fails. Built for Proxify's "Go beyond your stack" hackathon.
 
 Demo video: TODO
 
-> **Status:** skill profiles (P1), gap analysis (P2), the learning path with progress tracking (P3) and the Claude
-> advisor with its rule fallback (P4) work end to end in the UI and the API, run live against Claude and against a
-> local mock of the Messages API for the failure paths. `TODO (Pn)` marks work planned for phase *n* in
+> **Status:** skill profiles (P1), gap analysis (P2), the learning path with progress tracking (P3), the Claude
+> advisor with its rule fallback (P4) and two extensions (P6) work end to end in the UI and the API, run live against
+> Claude and against a local mock of the Messages API for the failure paths. `TODO (Pn)` marks work planned for phase *n* in
 > [docs/PHASES.md](docs/PHASES.md).
 
 ## Features
@@ -24,7 +24,12 @@ Demo video: TODO
 | 4 | Progress check: done, what's next, path changes (version + diff) | `/profiles/{id}` (path section) | `PUT /api/profiles/{id}/path/steps/{skill_id}`, `GET .../path` | done |
 | 5 | Agent feature: Claude personalizes the path, with a rule-based fallback | `/profiles/{id}` (advisor badge, skip hints) | `POST /api/profiles/{id}/path` (`produced_by`, `skip_reason`) | done |
 
-**Extensions:** none yet (TODO (P6)).
+**Extensions (P6, decision D10):**
+- **Steady replans.** Claude sees its own previous estimate and position for each step, and a deadband keeps a step
+  exactly as it was when its new estimate moved by 25% or less. A replan's diff shows only real changes.
+- **Today: 20 minutes before standup.** A daily practice section: the step to study now, a **Log minutes** button,
+  the streak, a forecast of the study days left, and a target that never grows after a missed day.
+  API: `GET /api/profiles/{id}/today`, `POST /api/profiles/{id}/sessions`.
 
 ## Quick start
 
@@ -92,6 +97,12 @@ moved and re-estimated. **History** lists recent events. A badge says who planne
 rules stood in (no key, a timeout, a rejected plan, ...). A step Claude thinks you can skip says **You may be able to
 skip this:** and why; skipping stays your call.
 
+Once there is a path, **Today** sits above it: the step to focus on, the minutes logged on it against its estimate, and
+a field to **Log minutes** (20 a day by default, sized to fit before a standup). It shows your streak, and after a
+missed day it says so kindly and keeps the target at 20 minutes: one missed day doesn't break a habit (Lally et al.,
+2010), and spaced practice beats cramming (Cepeda et al., 2006), so there is nothing to catch up on. Once the logged
+time reaches a step's estimate, it suggests marking the step done. Days are UTC days.
+
 **API.** JSON in and out; every error is `{"error": "..."}`.
 
 | Method and path | Does | Responses |
@@ -107,6 +118,8 @@ skip this:** and why; skipping stays your call.
 | `POST /api/profiles/{id}/path` | build the path from the current gap (asks Claude; the rules on any failure) | 201 new version; 200 unchanged; 404 |
 | `GET /api/profiles/{id}/path` | the current path: `path`, `next`, `progress`, `changes`, `history` | 200; 404 before the first build |
 | `PUT /api/profiles/{id}/path/steps/{skill_id}` | set a step's status (`{"status": "done"}`, `todo` or `skipped`) | 200 + report; 400; 404 no path or step |
+| `GET /api/profiles/{id}/today` | today's plan: `focus`, `logged_today`, `left_today`, `rhythm`, `streak`, `days_to_finish` | 200; 404 before the first build |
+| `POST /api/profiles/{id}/sessions` | log study time on the next step (`{"minutes": 20}`, 5 to 240) | 201 + today; 400; 404; 409 every step done or skipped |
 
 ```sh
 # bash: create a profile (Rust is not in the graph, so it becomes a custom skill)
@@ -185,6 +198,13 @@ with the reason, which the badge shows (for example `Rules: Claude timed out`). 
 | Reply not JSON of the schema | never | `Claude's reply was not the expected JSON` |
 | Plan breaks a rule (see below) | never | `Claude's plan broke a rule: Docker is missing` |
 
+**Steady replans (decision D10).** A replan shows Claude each step's position and minutes in its previous plan (when
+Claude made that plan) and asks it to keep them unless something that bears on the step changed. A pure deadband
+(`domain::path::steady`) then guarantees it: a step whose new estimate is within 25% of the old one, with its skip hint
+unchanged, keeps its old estimate, rationale and hint. So adding Docker shows "Added: Docker", not four re-estimates;
+a real change (twice the time, a new skip hint) still shows. A rule plan is never an anchor. The band holds even when a
+small change was justified; profiles can't be edited yet, so a step's own inputs don't change between replans.
+
 **Safeguards.** Each attempt has a 20 s timeout and both attempts share a 45 s budget, below the 60 s request
 timeout. The reply format is a JSON schema sent as `output_config.format`, so the API enforces its shape; the reply
 is then parsed into typed structs and **checked against the gap**: every step a skill in the gap, none twice, none
@@ -209,15 +229,15 @@ Dependencies point inward to `domain`:
   some children before their parents), `profile.rs` (`Level`, `Years`, `SkillName`, `GoalKind`, `NewProfile`),
   `gap.rs` (the pure `analyze` function), `alias.rs` (common names such as "Go" mapped to graph names), `path.rs`
   (`LearningPath`, versions, statuses) with `path/plan.rs` (order and estimates), `path/check.rs` (checking a
-  proposed plan against the gap) and `path/diff.rs`, and
-  `progress.rs` (totals, events, the report).
+  proposed plan against the gap), `path/steady.rs` (the replan deadband) and `path/diff.rs`, `progress.rs` (totals,
+  events, the report), and `practice.rs` (daily sessions, streak and rhythm) with `practice/day.rs` (UTC calendar days).
 - `src/store/`: SQLite via sqlx. Connection and migrations (`store.rs`), graph sync and custom-skill resolution
   (`skills.rs`), profiles (`profiles.rs`), gap adds and removes (`gaps.rs`), path versions, statuses and events
-  (`paths.rs`). Plain async functions, no repository traits.
+  (`paths.rs`), study sessions (`sessions.rs`). Plain async functions, no repository traits.
 - `src/advisor/`: the `PathAdvisor` trait, `RuleAdvisor`, `LlmAdvisor` (`llm.rs`: HTTP, timeout, retry;
   `llm/wire.rs`: prompt, schema, reply parsing; `llm/settings.rs`: key, model, budget) and `FallbackAdvisor`.
 - `src/http/`: thin axum handlers. The flows both share (`flow.rs`), the JSON API (`api.rs`), HTML pages (`pages.rs`)
-  and their maud views (`views.rs`, `views/gap.rs`, `views/path.rs`),
+  and their maud views (`views.rs`, `views/gap.rs`, `views/path.rs`, `views/today.rs`),
   and extractors that turn every bad input into a 400 (`extract.rs`).
 - `src/lib.rs`: `AppState::init` (load graph, open database, sync, set up the advisor) and `app()`. `src/main.rs` only wires them up.
 - `migrations/`: numbered SQL migrations, embedded in the binary. `tests/`: integration tests through the router,

@@ -62,6 +62,7 @@ impl Fixture {
             graph: &self.graph,
             profile: &self.profile,
             gap: &self.gap,
+            previous: None,
         }
     }
 }

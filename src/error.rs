@@ -8,7 +8,10 @@ use axum_extra::extract::FormRejection;
 use serde_json::json;
 use thiserror::Error;
 
-use crate::{domain::profile::ProfileError, store::StoreError};
+use crate::{
+    domain::{practice::NothingToStudy, profile::ProfileError},
+    store::StoreError,
+};
 
 /// Errors a request handler can return. Each variant maps to one HTTP status, so handlers
 /// just use `?` and the conversion happens here.
@@ -22,6 +25,9 @@ pub enum AppError {
     /// Input that parsed but breaks a domain rule.
     #[error(transparent)]
     Invalid(#[from] ProfileError),
+    /// A valid request that the resource's current state can't take.
+    #[error(transparent)]
+    Conflict(#[from] NothingToStudy),
     #[error("internal error")]
     Store(#[from] StoreError),
     #[error("internal error")]
@@ -35,6 +41,7 @@ impl AppError {
             Self::NotFound { .. } => StatusCode::NOT_FOUND,
             Self::Rejected { status, .. } => *status,
             Self::Invalid(_) => StatusCode::BAD_REQUEST,
+            Self::Conflict(_) => StatusCode::CONFLICT,
             Self::Store(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }

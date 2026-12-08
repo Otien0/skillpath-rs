@@ -125,16 +125,34 @@ pub async fn latest_two(
     Ok((paths.next(), paths.next()))
 }
 
-/// Whether `profile` has a path yet.
+/// The latest version of `profile`'s path, if it has one.
 ///
 /// # Errors
-/// Returns [`StoreError`] on any database failure.
-pub async fn exists(tx: &mut WriteTx, profile: ProfileId) -> Result<bool, StoreError> {
-    let found: Option<i64> = sqlx::query_scalar("SELECT 1 FROM paths WHERE profile_id = ? LIMIT 1")
-        .bind(profile.get())
-        .fetch_optional(tx.conn())
-        .await?;
-    Ok(found.is_some())
+/// Returns [`StoreError`] on any database failure or an invalid stored row.
+pub async fn latest(
+    pool: &SqlitePool,
+    profile: ProfileId,
+) -> Result<Option<LearningPath>, StoreError> {
+    let mut conn = pool.acquire().await?;
+    match latest_row(&mut conn, profile).await? {
+        Some(row) => Ok(Some(load(&mut conn, row).await?)),
+        None => Ok(None),
+    }
+}
+
+/// [`latest`], read inside `tx`, so a gap change and the replan it triggers see one state.
+///
+/// # Errors
+/// Returns [`StoreError`] on any database failure or an invalid stored row.
+pub async fn latest_in(
+    tx: &mut WriteTx,
+    profile: ProfileId,
+) -> Result<Option<LearningPath>, StoreError> {
+    let conn = tx.conn();
+    match latest_row(conn, profile).await? {
+        Some(row) => Ok(Some(load(conn, row).await?)),
+        None => Ok(None),
+    }
 }
 
 /// Writes `plan` as the next version of `profile`'s path, unless it equals the latest
@@ -366,9 +384,13 @@ mod tests {
         saved
     }
 
+    /// Whether `id` has a path, read both ways (pool and transaction), which must agree.
     async fn has_path(pool: &SqlitePool, id: ProfileId) -> bool {
+        let outside = latest(pool, id).await.unwrap();
         let mut tx = WriteTx::begin(pool).await.unwrap();
-        exists(&mut tx, id).await.unwrap()
+        let inside = latest_in(&mut tx, id).await.unwrap();
+        assert_eq!(outside, inside);
+        inside.is_some()
     }
 
     #[tokio::test]
