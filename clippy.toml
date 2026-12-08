@@ -1,0 +1,3 @@
+# unwrap/expect are fine in tests; production code uses Result + `?`.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
