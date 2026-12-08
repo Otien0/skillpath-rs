@@ -5,10 +5,12 @@
 //! it can fail in many ways. [`RuleAdvisor`] applies the deterministic rules (D8) and can't
 //! fail. [`FallbackAdvisor`] puts them together so that a request never fails because the
 //! LLM did: any [`AdvisorError`] is logged, and the rule plan is used, tagged with the
-//! reason so the UI can show it.
+//! reason so the UI can show it. The same pair reviews the order of a path on request
+//! ("Challenge the order", decision D11).
 
 mod fallback;
 mod llm;
+mod review;
 mod rules;
 
 use std::future::Future;
@@ -18,6 +20,9 @@ use thiserror::Error;
 
 pub use fallback::FallbackAdvisor;
 pub use llm::{ApiKey, ForcedFailure, InvalidApiKey, LlmAdvisor, LlmSettings, StopReason};
+pub use review::{
+    MIN_STEPS_TO_REVIEW, Proposal, Review, ReviewRequest, ReviewViolation, worth_reviewing,
+};
 pub use rules::RuleAdvisor;
 
 use crate::domain::{
@@ -101,6 +106,9 @@ pub enum AdvisorError {
     /// The violation is in the message (the badge needs it), so it is not also a source.
     #[error("Claude's plan broke a rule: {0}")]
     Invalid(PlanViolation),
+    /// Like `Invalid`, for a review of the order (decision D11).
+    #[error("Claude's review broke a rule: {0}")]
+    InvalidReview(ReviewViolation),
 }
 
 impl From<PlanViolation> for AdvisorError {
@@ -109,7 +117,13 @@ impl From<PlanViolation> for AdvisorError {
     }
 }
 
-/// Something that plans the steps for a gap.
+impl From<ReviewViolation> for AdvisorError {
+    fn from(violation: ReviewViolation) -> Self {
+        Self::InvalidReview(violation)
+    }
+}
+
+/// Something that plans the steps for a gap and argues about the order of a path.
 ///
 /// Declared with `impl Future + Send` rather than `async fn` so callers can rely on the
 /// future being `Send` (an axum handler awaits it); implementations still use `async fn`.
@@ -122,4 +136,13 @@ pub trait PathAdvisor {
         &self,
         request: &AdviceRequest<'_>,
     ) -> impl Future<Output = Result<Advice, AdvisorError>> + Send;
+
+    /// Argues about the order of `request.path`: defends it, or argues for one checked move.
+    ///
+    /// # Errors
+    /// Returns an [`AdvisorError`] saying why no valid review came back.
+    fn review(
+        &self,
+        request: &ReviewRequest<'_>,
+    ) -> impl Future<Output = Result<Review, AdvisorError>> + Send;
 }

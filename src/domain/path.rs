@@ -8,6 +8,7 @@
 mod check;
 mod diff;
 mod plan;
+mod reorder;
 mod steady;
 
 use std::{collections::HashMap, fmt, str::FromStr};
@@ -18,6 +19,7 @@ use thiserror::Error;
 pub use check::{MAX_TEXT, PlanViolation, ProposedStep, check_plan};
 pub use diff::{PathDiff, Reestimate};
 pub use plan::{estimate, prerequisite_order, rule_plan};
+pub use reorder::{MoveError, StepMove};
 pub use steady::{DEADBAND_PERCENT, steady};
 
 use super::skill::{Skill, SkillId, UnknownVariant};
@@ -218,6 +220,18 @@ pub struct PlannedStep {
     pub skip_reason: Option<String>,
 }
 
+impl From<&PathStep> for PlannedStep {
+    /// The step as planned, without its status.
+    fn from(step: &PathStep) -> Self {
+        Self {
+            skill: step.skill.clone(),
+            est_minutes: step.est_minutes,
+            rationale: step.rationale.clone(),
+            skip_reason: step.skip_reason.clone(),
+        }
+    }
+}
+
 /// One step of a stored path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PathStep {
@@ -276,6 +290,14 @@ impl LearningPath {
                     && step.rationale == planned.rationale
                     && step.skip_reason == planned.skip_reason
             })
+    }
+
+    /// How many steps are still to do.
+    pub fn steps_to_do(&self) -> usize {
+        self.steps
+            .iter()
+            .filter(|step| step.status == StepStatus::Todo)
+            .count()
     }
 
     /// The first step still to do.

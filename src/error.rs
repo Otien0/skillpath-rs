@@ -9,7 +9,7 @@ use serde_json::json;
 use thiserror::Error;
 
 use crate::{
-    domain::{practice::NothingToStudy, profile::ProfileError},
+    domain::{path::MoveError, practice::NothingToStudy, profile::ProfileError},
     store::StoreError,
 };
 
@@ -25,6 +25,9 @@ pub enum AppError {
     /// Input that parsed but breaks a domain rule.
     #[error(transparent)]
     Invalid(#[from] ProfileError),
+    /// A move of a path step that breaks a rule (a step that isn't to do, or out of order).
+    #[error(transparent)]
+    BadMove(MoveError),
     /// A valid request that the resource's current state can't take.
     #[error(transparent)]
     Conflict(#[from] NothingToStudy),
@@ -40,7 +43,7 @@ impl AppError {
         match self {
             Self::NotFound { .. } => StatusCode::NOT_FOUND,
             Self::Rejected { status, .. } => *status,
-            Self::Invalid(_) => StatusCode::BAD_REQUEST,
+            Self::Invalid(_) | Self::BadMove(_) => StatusCode::BAD_REQUEST,
             Self::Conflict(_) => StatusCode::CONFLICT,
             Self::Store(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -64,6 +67,19 @@ impl AppError {
             Self::Store(err) => tracing::error!(error = ?err, "store failure"),
             Self::Internal(err) => tracing::error!(error = ?err, "internal failure"),
             _ => {}
+        }
+    }
+}
+
+impl From<MoveError> for AppError {
+    /// A step that isn't on the path is a 404 like any missing step; other moves are 400.
+    fn from(error: MoveError) -> Self {
+        match error {
+            MoveError::NoStep(skill) => Self::NotFound {
+                entity: "step for skill",
+                id: skill.get(),
+            },
+            other => Self::BadMove(other),
         }
     }
 }

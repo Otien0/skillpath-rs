@@ -24,12 +24,15 @@ Demo video: TODO
 | 4 | Progress check: done, what's next, path changes (version + diff) | `/profiles/{id}` (path section) | `PUT /api/profiles/{id}/path/steps/{skill_id}`, `GET .../path` | done |
 | 5 | Agent feature: Claude personalizes the path, with a rule-based fallback | `/profiles/{id}` (advisor badge, skip hints) | `POST /api/profiles/{id}/path` (`produced_by`, `skip_reason`) | done |
 
-**Extensions (P6, decision D10):**
+**Extensions (P6, decisions D10 and D11):**
 - **Steady replans.** Claude sees its own previous estimate and position for each step, and a deadband keeps a step
   exactly as it was when its new estimate moved by 25% or less. A replan's diff shows only real changes.
 - **Today: 20 minutes before standup.** A daily practice section: the step to study now, a **Log minutes** button,
   the streak, a forecast of the study days left, and a target that never grows after a missed day.
   API: `GET /api/profiles/{id}/today`, `POST /api/profiles/{id}/sessions`.
+- **Challenge the order.** Claude argues about your path: it defends the order or argues for one move, which is
+  checked against the graph before you see it. Accepting the move saves a new version (the diff shows "Moved"); if
+  Claude fails, the rules defend the order and the badge says why. API: `POST .../path/review`, `POST .../path/moves`.
 
 ## Quick start
 
@@ -103,6 +106,12 @@ missed day it says so kindly and keeps the target at 20 minutes: one missed day 
 2010), and spaced practice beats cramming (Cepeda et al., 2006), so there is nothing to catch up on. Once the logged
 time reaches a step's estimate, it suggests marking the step done. Days are UTC days.
 
+With two or more steps left, **Challenge the order** asks Claude to argue about the path. The panel shows its argument
+and, when it argues for a move, a button such as **Move Redis before SQL** next to **Keep my order**. Accepting saves a
+new version, so "What changed" lists the move. A move can never put a step before one that groups it, or move a step
+that is already done. The new version keeps the advisor badge of the one it reorders, and a later replan starts from
+your order: the rules keep it wherever the graph allows, and Claude receives the steps in that order.
+
 **API.** JSON in and out; every error is `{"error": "..."}`.
 
 | Method and path | Does | Responses |
@@ -120,6 +129,8 @@ time reaches a step's estimate, it suggests marking the step done. Days are UTC 
 | `PUT /api/profiles/{id}/path/steps/{skill_id}` | set a step's status (`{"status": "done"}`, `todo` or `skipped`) | 200 + report; 400; 404 no path or step |
 | `GET /api/profiles/{id}/today` | today's plan: `focus`, `logged_today`, `left_today`, `rhythm`, `streak`, `days_to_finish` | 200; 404 before the first build |
 | `POST /api/profiles/{id}/sessions` | log study time on the next step (`{"minutes": 20}`, 5 to 240) | 201 + today; 400; 404; 409 every step done or skipped |
+| `POST /api/profiles/{id}/path/review` | Claude argues about the order: `argument`, `proposal` (one move or null), `produced_by` | 200 (the rules on any failure); 404 before the first build |
+| `POST /api/profiles/{id}/path/moves` | move a step still to do (`{"skill_id": 19, "before": 92}`; no `before`: last) | 201 new version; 200 already there; 400 done step or out of order; 404 |
 
 ```sh
 # bash: create a profile (Rust is not in the graph, so it becomes a custom skill)
@@ -205,6 +216,13 @@ unchanged, keeps its old estimate, rationale and hint. So adding Docker shows "A
 a real change (twice the time, a new skip hint) still shows. A rule plan is never an anchor. The band holds even when a
 small change was justified; profiles can't be edited yet, so a step's own inputs don't change between replans.
 
+**Challenge the order (decision D11).** The same advisor pair reviews the order on request. Claude gets your path in
+its current order (status, estimate, skip hint, and the steps each one must follow) and returns, in a JSON schema, a
+verdict (`move` or `keep`), an argument, and for a move the step and the step it should come before. The move is
+checked by the pure `StepMove::apply`, the same check a manual move gets. Any failure, a move that breaks the order
+included, gives the rules' review instead (they defend the order), with the reason on the badge, for example
+`Rules: Claude's review broke a rule: PostgreSQL can't come before SQL, which groups it`.
+
 **Safeguards.** Each attempt has a 20 s timeout and both attempts share a 45 s budget, below the 60 s request
 timeout. The reply format is a JSON schema sent as `output_config.format`, so the API enforces its shape; the reply
 is then parsed into typed structs and **checked against the gap**: every step a skill in the gap, none twice, none
@@ -229,15 +247,17 @@ Dependencies point inward to `domain`:
   some children before their parents), `profile.rs` (`Level`, `Years`, `SkillName`, `GoalKind`, `NewProfile`),
   `gap.rs` (the pure `analyze` function), `alias.rs` (common names such as "Go" mapped to graph names), `path.rs`
   (`LearningPath`, versions, statuses) with `path/plan.rs` (order and estimates), `path/check.rs` (checking a
-  proposed plan against the gap), `path/steady.rs` (the replan deadband) and `path/diff.rs`, `progress.rs` (totals,
+  proposed plan against the gap), `path/steady.rs` (the replan deadband), `path/reorder.rs` (checked moves) and `path/diff.rs`, `progress.rs` (totals,
   events, the report), and `practice.rs` (daily sessions, streak and rhythm) with `practice/day.rs` (UTC calendar days).
 - `src/store/`: SQLite via sqlx. Connection and migrations (`store.rs`), graph sync and custom-skill resolution
   (`skills.rs`), profiles (`profiles.rs`), gap adds and removes (`gaps.rs`), path versions, statuses and events
   (`paths.rs`), study sessions (`sessions.rs`). Plain async functions, no repository traits.
-- `src/advisor/`: the `PathAdvisor` trait, `RuleAdvisor`, `LlmAdvisor` (`llm.rs`: HTTP, timeout, retry;
-  `llm/wire.rs`: prompt, schema, reply parsing; `llm/settings.rs`: key, model, budget) and `FallbackAdvisor`.
+- `src/advisor/`: the `PathAdvisor` trait (plan and review), `RuleAdvisor`, `LlmAdvisor` (`llm.rs`: HTTP, timeout,
+  retry; `llm/wire.rs`: prompt, schema, plan parsing; `llm/review.rs`: the same for reviews; `llm/reply.rs`: the
+  reply envelope; `llm/settings.rs`: key,
+  model, budget), `review.rs` (reviews and their checks) and `FallbackAdvisor`.
 - `src/http/`: thin axum handlers. The flows both share (`flow.rs`), the JSON API (`api.rs`), HTML pages (`pages.rs`)
-  and their maud views (`views.rs`, `views/gap.rs`, `views/path.rs`, `views/today.rs`),
+  and their maud views (`views.rs`, `views/gap.rs`, `views/path.rs`, `views/review.rs`, `views/today.rs`),
   and extractors that turn every bad input into a 400 (`extract.rs`).
 - `src/lib.rs`: `AppState::init` (load graph, open database, sync, set up the advisor) and `app()`. `src/main.rs` only wires them up.
 - `migrations/`: numbered SQL migrations, embedded in the binary. `tests/`: integration tests through the router,

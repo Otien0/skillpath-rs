@@ -14,9 +14,10 @@ use super::{
 };
 use crate::{
     AppState,
+    advisor::Review,
     domain::{
         gap::{Gap, NewGapSkill},
-        path::StepUpdate,
+        path::{StepMove, StepUpdate},
         practice::{NewSession, Today},
         profile::{NewProfile, Profile, ProfileId, ProfileSummary},
         progress::PathReport,
@@ -42,6 +43,8 @@ pub(crate) fn router() -> Router<AppState> {
             "/api/profiles/{id}/path/steps/{skill_id}",
             put(set_step_status),
         )
+        .route("/api/profiles/{id}/path/review", post(review_path))
+        .route("/api/profiles/{id}/path/moves", post(move_step))
         .route("/api/profiles/{id}/today", get(get_today))
         .route("/api/profiles/{id}/sessions", post(log_session))
 }
@@ -134,6 +137,31 @@ async fn build_path(
     };
     let location = format!("/api/profiles/{id}/path");
     Ok((status, [(header::LOCATION, location)], Json(report)))
+}
+
+/// `POST /api/profiles/{id}/path/review`: Claude argues about the order of the current
+/// path, defending it or proposing one checked move (the rules defend it if Claude
+/// fails). Changes nothing. 404 before the first build.
+async fn review_path(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<ProfileId>,
+) -> Result<Json<Review>, AppError> {
+    flow::review_path(&state, id).await.map(Json)
+}
+
+/// `POST /api/profiles/{id}/path/moves` with `{"skill_id": 19, "before": 92}` (`before`
+/// null or absent: last): moves one step still to do. `201 Created` with the new version's
+/// report, `200 OK` if it was already there; 400 for a step that isn't to do or a move
+/// before a step that groups it; 404 for a step not on the path.
+async fn move_step(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<ProfileId>,
+    ApiJson(step_move): ApiJson<StepMove>,
+) -> Result<impl IntoResponse, AppError> {
+    Ok(match flow::move_step(&state, id, step_move).await? {
+        flow::Built::Created(report) => (StatusCode::CREATED, Json(report)),
+        flow::Built::Unchanged(report) => (StatusCode::OK, Json(report)),
+    })
 }
 
 /// `PUT /api/profiles/{id}/path/steps/{skill_id}` with `{"status": "done"}` (or `todo`,

@@ -1,6 +1,6 @@
 //! [`RuleAdvisor`]: the deterministic plan (decision D8), which is also the fallback.
 
-use super::{Advice, AdviceRequest, AdvisorError, PathAdvisor};
+use super::{Advice, AdviceRequest, AdvisorError, PathAdvisor, Review, ReviewRequest};
 use crate::domain::path::{self, Advisor, PlannedStep};
 
 /// The gap in prerequisite order with rule-of-thumb estimates. It can't fail.
@@ -8,9 +8,14 @@ use crate::domain::path::{self, Advisor, PlannedStep};
 pub struct RuleAdvisor;
 
 impl RuleAdvisor {
-    /// The rule plan for `request.gap`.
+    /// The rule plan for `request.gap`, in the previous version's order where it can be.
     pub fn plan(self, request: &AdviceRequest<'_>) -> Vec<PlannedStep> {
-        path::rule_plan(request.graph, &request.profile.goal, request.gap)
+        path::rule_plan(
+            request.graph,
+            &request.profile.goal,
+            request.gap,
+            request.previous,
+        )
     }
 }
 
@@ -20,5 +25,10 @@ impl PathAdvisor for RuleAdvisor {
             steps: self.plan(request),
             produced_by: Advisor::RULES,
         })
+    }
+
+    /// The rules defend the order: no move, and no fallback reason.
+    async fn review(&self, request: &ReviewRequest<'_>) -> Result<Review, AdvisorError> {
+        Ok(Review::rules(request, None))
     }
 }

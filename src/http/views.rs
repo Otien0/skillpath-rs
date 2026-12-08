@@ -4,15 +4,19 @@ use maud::{DOCTYPE, Markup, PreEscaped, html};
 
 mod gap;
 mod path;
+mod review;
 mod today;
 
-use super::form::{ProfileForm, SKILL_ROWS};
-use crate::domain::{
-    gap::Gap,
-    practice::Today,
-    profile::{GoalKind, Level, Profile, ProfileSummary, UserSkill},
-    progress::PathReport,
-    skill::{Skill, SkillSource},
+use super::{
+    flow::ProfilePage,
+    form::{ProfileForm, SKILL_ROWS},
+};
+use crate::{
+    advisor::Review,
+    domain::{
+        profile::{GoalKind, Level, ProfileSummary, UserSkill},
+        skill::{Skill, SkillSource},
+    },
 };
 
 const STYLE: &str = r"
@@ -64,6 +68,10 @@ button.small { margin: 0 0 0 .3rem; padding: .15rem .6rem; font-size: .85rem; }
 .streak { font-weight: 700; color: var(--accent); }
 .minutes { width: 6rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.review { border: 1px solid var(--accent); border-radius: 8px; padding: .6rem .9rem; margin: .8rem 0; background: #fafaff; }
+.review .argument { margin: .3rem 0 .5rem; }
+.review-actions { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.review-actions button, .challenge button { margin-top: 0; }
 details summary { cursor: pointer; font-weight: 600; margin-top: .8rem; }
 ";
 
@@ -185,13 +193,14 @@ fn skill_rows(form: &ProfileForm) -> Markup {
 
 /// One profile: experience, goal with target skills, the skills the user has, the gap, and
 /// the learning path (`report`, if built). `skills` feeds the gap form's name suggestions.
-pub(crate) fn profile(
-    profile: &Profile,
-    gap: &Gap,
-    report: Option<&PathReport>,
-    today: Option<&Today>,
-    skills: &[Skill],
-) -> Markup {
+pub(crate) fn profile(page: &ProfilePage, review: Option<&Review>) -> Markup {
+    let ProfilePage {
+        profile,
+        gap,
+        report,
+        today,
+        skills,
+    } = page;
     let body = html! {
         section {
             h1 { (profile.name) }
@@ -213,7 +222,7 @@ pub(crate) fn profile(
         }
         (gap::section(profile, gap))
         @if let Some(today) = today { (today::section(profile.id, today)) }
-        (path::section(profile.id, report))
+        (path::section(profile.id, report.as_ref(), review))
         datalist #skill-names { @for skill in skills { option value=(skill.name) {} } }
         p {
             a href="/" { "All profiles" } " · "

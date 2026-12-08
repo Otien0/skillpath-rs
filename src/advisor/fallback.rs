@@ -2,7 +2,9 @@
 
 use std::error::Error;
 
-use super::{Advice, AdviceRequest, AdvisorError, PathAdvisor};
+use super::{
+    Advice, AdviceRequest, AdvisorError, PathAdvisor, Review, ReviewRequest, worth_reviewing,
+};
 
 /// Tries `primary` (the LLM) and, on any [`AdvisorError`], logs it and returns the rule
 /// plan tagged `Rules { reason }` with the error's message. Its [`advise`](Self::advise)
@@ -27,14 +29,34 @@ impl<P: PathAdvisor> FallbackAdvisor<P> {
         match self.primary.advise(request).await {
             Ok(advice) => advice,
             Err(error) => {
-                if matches!(error, AdvisorError::MissingApiKey) {
-                    tracing::debug!(reason = %error, "LLM advisor off; using the rules");
-                } else {
-                    tracing::warn!(reason = %error, detail = %causes(&error), "LLM advice failed; using the rules");
-                }
+                log_failure(&error, "LLM advice failed; using the rules");
                 Advice::rules(request, Some(error.to_string()))
             }
         }
+    }
+
+    /// The primary advisor's review of the order, or the rules' review if it failed. With
+    /// fewer than two steps to do there is nothing to argue about, so the primary isn't asked.
+    pub async fn review(&self, request: &ReviewRequest<'_>) -> Review {
+        if !worth_reviewing(request.path) {
+            return Review::rules(request, None);
+        }
+        match self.primary.review(request).await {
+            Ok(review) => review,
+            Err(error) => {
+                log_failure(&error, "LLM review failed; the rules defend the order");
+                Review::rules(request, Some(error.to_string()))
+            }
+        }
+    }
+}
+
+/// Logs why the primary advisor failed: quietly when it is simply off (no key).
+fn log_failure(error: &AdvisorError, message: &'static str) {
+    if matches!(error, AdvisorError::MissingApiKey) {
+        tracing::debug!(reason = %error, "LLM advisor off; using the rules");
+    } else {
+        tracing::warn!(reason = %error, detail = %causes(error), "{message}");
     }
 }
 
@@ -70,6 +92,10 @@ mod tests {
         async fn advise(&self, _: &AdviceRequest<'_>) -> Result<Advice, AdvisorError> {
             Err((self.0)())
         }
+
+        async fn review(&self, _: &ReviewRequest<'_>) -> Result<Review, AdvisorError> {
+            Err((self.0)())
+        }
     }
 
     /// An advisor that panics if called: proves a path doesn't reach the primary.
@@ -77,6 +103,10 @@ mod tests {
 
     impl PathAdvisor for Unreachable {
         async fn advise(&self, _: &AdviceRequest<'_>) -> Result<Advice, AdvisorError> {
+            unreachable!("the primary advisor must not be called")
+        }
+
+        async fn review(&self, _: &ReviewRequest<'_>) -> Result<Review, AdvisorError> {
             unreachable!("the primary advisor must not be called")
         }
     }
@@ -203,6 +233,57 @@ mod tests {
         assert_eq!(
             keyless.redo_with_rules(&request).produced_by.reason(),
             Some("no key")
+        );
+    }
+
+    #[tokio::test]
+    async fn every_review_failure_leaves_the_rules_defending_the_order() {
+        let g = graph();
+        let p = profile(&g, &["Next.js", "Docker"]);
+        let gap = analyze(&g, &p, &[]);
+        let advice = Advice::rules(
+            &AdviceRequest {
+                graph: &g,
+                profile: &p,
+                gap: &gap,
+                previous: None,
+            },
+            None,
+        );
+        let path = crate::domain::path::LearningPath::next_version(
+            None,
+            advice.steps,
+            Advisor::RULES,
+            &std::collections::HashMap::new(),
+        )
+        .unwrap();
+        let request = ReviewRequest {
+            graph: &g,
+            profile: &p,
+            path: &path,
+        };
+        for failure in FAILURES {
+            let expected = failure().to_string();
+            let review = FallbackAdvisor::new(Failing(failure))
+                .review(&request)
+                .await;
+            assert_eq!(review, Review::rules(&request, Some(expected)));
+            assert_eq!(review.proposal, None);
+        }
+
+        let mut nearly_done = path.clone();
+        for step in nearly_done.steps.iter_mut().skip(1) {
+            step.status = crate::domain::path::StepStatus::Done;
+        }
+        let request = ReviewRequest {
+            path: &nearly_done,
+            ..request
+        };
+        let review = FallbackAdvisor::new(Unreachable).review(&request).await;
+        assert_eq!(
+            review.produced_by,
+            Advisor::RULES,
+            "one step left: nothing to argue"
         );
     }
 }

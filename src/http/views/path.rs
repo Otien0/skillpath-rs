@@ -3,16 +3,24 @@
 
 use maud::{Markup, html};
 
-use super::source_badge;
-use crate::domain::{
-    path::{Advisor, PathDiff, PathStep, StepStatus},
-    profile::ProfileId,
-    progress::{PathReport, ProgressEvent, ProgressKind},
-    skill::Skill,
+use super::{review, source_badge};
+use crate::{
+    advisor::{Review, worth_reviewing},
+    domain::{
+        path::{Advisor, PathDiff, PathStep, StepStatus},
+        profile::ProfileId,
+        progress::{PathReport, ProgressEvent, ProgressKind},
+        skill::Skill,
+    },
 };
 
 /// The path for profile `id`, or a button to build it when there is none yet.
-pub(super) fn section(id: ProfileId, report: Option<&PathReport>) -> Markup {
+/// With `review`, the advisor's argument about the order shows above the steps.
+pub(super) fn section(
+    id: ProfileId,
+    report: Option<&PathReport>,
+    review: Option<&Review>,
+) -> Markup {
     html! {
         section #path {
             @match report {
@@ -23,18 +31,18 @@ pub(super) fn section(id: ProfileId, report: Option<&PathReport>) -> Markup {
                         button type="submit" { "Build my learning path" }
                     }
                 },
-                Some(report) => (path(id, report)),
+                Some(report) => (path(id, report, review)),
             }
         }
     }
 }
 
-fn path(id: ProfileId, report: &PathReport) -> Markup {
+fn path(id: ProfileId, report: &PathReport, review: Option<&Review>) -> Markup {
     let progress = &report.progress;
     html! {
         h2 {
             "Learning path " span.badge { "v" (report.path.version) } " "
-            (advisor_badge(&report.path.produced_by))
+            (advisor_badge(&report.path.produced_by, Work::Plan))
         }
         div.bar role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=(progress.percent) {
             div.fill style={ "width: " (progress.percent) "%" } {}
@@ -53,6 +61,11 @@ fn path(id: ProfileId, report: &PathReport) -> Markup {
             (None, false) => p.next { strong { "All done." } " Every step is done or skipped." },
         }
         @if let Some(diff) = &report.changes { (changes(diff)) }
+        @if let Some(review) = review {
+            (review::panel(id, review))
+        } @else if worth_reviewing(&report.path) {
+            (review::challenge_button(id))
+        }
         ol.steps {
             @for step in &report.path.steps { (step_item(id, step)) }
         }
@@ -65,12 +78,39 @@ fn path(id: ProfileId, report: &PathReport) -> Markup {
     }
 }
 
-fn advisor_badge(advisor: &Advisor) -> Markup {
+/// What an advisor produced, which decides the badge's tooltip.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Work {
+    Plan,
+    Review,
+}
+
+impl Work {
+    /// The tooltips for Claude, for the rules, and for the rules after Claude failed.
+    const fn titles(self) -> [&'static str; 3] {
+        match self {
+            Self::Plan => [
+                "Planned by Claude, checked against the gap",
+                "Planned by the deterministic rules",
+                "Claude's plan was not used, so the rules planned this path",
+            ],
+            Self::Review => [
+                "Argued by Claude; a move it proposes is checked against your path",
+                "Reviewed by the deterministic rules, which keep your order",
+                "Claude's review was not used, so the rules reviewed the order",
+            ],
+        }
+    }
+}
+
+/// Which advisor produced `work`, with the fallback reason if Claude failed.
+pub(super) fn advisor_badge(advisor: &Advisor, work: Work) -> Markup {
+    let [by_claude, by_rules, after_failure] = work.titles();
     html! {
         @match advisor {
-            Advisor::Llm => span.badge.custom title="Planned by Claude, checked against the gap" { "Claude" },
-            Advisor::Rules { reason: None } => span.badge title="Planned by the deterministic rules" { "Rules" },
-            Advisor::Rules { reason: Some(reason) } => span.badge.warn title="Claude's plan was not used, so the rules planned this path" {
+            Advisor::Llm => span.badge.custom title=(by_claude) { "Claude" },
+            Advisor::Rules { reason: None } => span.badge title=(by_rules) { "Rules" },
+            Advisor::Rules { reason: Some(reason) } => span.badge.warn title=(after_failure) {
                 "Rules: " (reason)
             },
         }
@@ -189,7 +229,7 @@ mod tests {
             reason: Some("timeout".to_owned()),
         };
         assert!(
-            advisor_badge(&advisor)
+            advisor_badge(&advisor, Work::Plan)
                 .into_string()
                 .contains("Rules: timeout")
         );

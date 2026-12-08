@@ -3,18 +3,21 @@
 //! retry only timeouts, dropped connections, 429 and 5xx, honor `retry-after`, and never
 //! retry when the reply says `x-should-retry: false`.
 
+mod reply;
+mod review;
 mod settings;
 mod wire;
 
 use std::time::Duration;
 
 use reqwest::{Client, StatusCode, header::HeaderMap};
+use serde::Serialize;
 use tokio::time::{Instant, sleep};
 
+pub use reply::StopReason;
 pub use settings::{ApiKey, ForcedFailure, InvalidApiKey, LlmSettings};
-pub use wire::StopReason;
 
-use super::{Advice, AdviceRequest, AdvisorError, PathAdvisor};
+use super::{Advice, AdviceRequest, AdvisorError, PathAdvisor, Review, ReviewRequest};
 use crate::domain::path::{self, Advisor};
 
 /// The API version this client speaks (the `anthropic-version` header).
@@ -54,11 +57,36 @@ impl LlmAdvisor {
         Ok(Self { client, settings })
     }
 
+    /// Claude's reply text for `body`, or the failure the settings force (dev builds only).
+    async fn reply<C: Serialize + Sync>(
+        &self,
+        body: &wire::MessagesRequest<'_, C>,
+    ) -> Result<String, AdvisorError> {
+        match self.settings.force_failure {
+            Some(ForcedFailure::Timeout) => {
+                tracing::info!("forced LLM failure: timeout");
+                Err(AdvisorError::Timeout)
+            }
+            Some(ForcedFailure::BadJson) => {
+                tracing::info!("forced LLM failure: bad_json");
+                Ok(wire::TRUNCATED_REPLY.to_owned())
+            }
+            None => {
+                let key = self
+                    .settings
+                    .api_key
+                    .as_ref()
+                    .ok_or(AdvisorError::MissingApiKey)?;
+                self.call(key, body).await
+            }
+        }
+    }
+
     /// Sends `body`, retrying once if the first failure allows it and the budget has room.
-    async fn call(
+    async fn call<C: Serialize + Sync>(
         &self,
         key: &ApiKey,
-        body: &wire::MessagesRequest<'_>,
+        body: &wire::MessagesRequest<'_, C>,
     ) -> Result<String, AdvisorError> {
         let deadline = Instant::now() + self.settings.budget;
         let failure = match self.attempt(key, body, deadline).await {
@@ -78,10 +106,10 @@ impl LlmAdvisor {
     }
 
     /// One request, bounded by the attempt timeout and what is left of the budget.
-    async fn attempt(
+    async fn attempt<C: Serialize + Sync>(
         &self,
         key: &ApiKey,
-        body: &wire::MessagesRequest<'_>,
+        body: &wire::MessagesRequest<'_, C>,
         deadline: Instant,
     ) -> Result<String, Failure> {
         let timeout = self
@@ -119,7 +147,7 @@ impl LlmAdvisor {
             elapsed_ms = started.elapsed().as_millis(),
             "Claude answered"
         );
-        wire::reply_text(&bytes).map_err(|error| Failure {
+        reply::reply_text(&bytes).map_err(|error| Failure {
             error,
             retry_after: None,
         })
@@ -169,25 +197,8 @@ impl LlmAdvisor {
 
 impl PathAdvisor for LlmAdvisor {
     async fn advise(&self, request: &AdviceRequest<'_>) -> Result<Advice, AdvisorError> {
-        let reply = match self.settings.force_failure {
-            Some(ForcedFailure::Timeout) => {
-                tracing::info!("forced LLM failure: timeout");
-                return Err(AdvisorError::Timeout);
-            }
-            Some(ForcedFailure::BadJson) => {
-                tracing::info!("forced LLM failure: bad_json");
-                wire::TRUNCATED_REPLY.to_owned()
-            }
-            None => {
-                let key = self
-                    .settings
-                    .api_key
-                    .as_ref()
-                    .ok_or(AdvisorError::MissingApiKey)?;
-                let body = wire::request_body(&self.settings.model, request);
-                self.call(key, &body).await?
-            }
-        };
+        let body = wire::request_body(&self.settings.model, request);
+        let reply = self.reply(&body).await?;
         let proposed = wire::parse_plan(&reply)?;
         let mut steps = path::check_plan(request.graph, request.gap, proposed)?;
         if let Some(anchor) = request.anchor() {
@@ -197,6 +208,12 @@ impl PathAdvisor for LlmAdvisor {
             steps,
             produced_by: Advisor::Llm,
         })
+    }
+
+    async fn review(&self, request: &ReviewRequest<'_>) -> Result<Review, AdvisorError> {
+        let body = review::request_body(&self.settings.model, request);
+        let reply = self.reply(&body).await?;
+        review::parse_review(&reply, request)
     }
 }
 

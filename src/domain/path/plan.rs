@@ -6,11 +6,11 @@ use std::{
     collections::{BinaryHeap, HashMap},
 };
 
-use super::{Minutes, PlannedStep};
+use super::{LearningPath, Minutes, PlannedStep};
 use crate::domain::{
     gap::{Gap, GapItem, GapReason},
     profile::{Goal, Level},
-    skill::{Skill, SkillGraph},
+    skill::{Skill, SkillGraph, SkillId},
 };
 
 /// Study time is planned in sessions of this many minutes.
@@ -22,12 +22,28 @@ const BROAD_SKILL: u32 = 20 * 60;
 const NARROW_SKILL: u32 = 10 * 60;
 
 /// The rule-based plan for `gap`: every missing skill once, ancestors before descendants,
-/// otherwise in gap order (the goal's priority).
-pub fn rule_plan(graph: &SkillGraph, goal: &Goal, gap: &Gap) -> Vec<PlannedStep> {
-    let skills: Vec<&Skill> = gap.missing.iter().map(|item| &item.skill).collect();
+/// otherwise in the order of `previous` (the path it replaces, so an order the developer
+/// chose survives a replan; decision D11), then in gap order (the goal's priority) for
+/// skills new to the path.
+pub fn rule_plan(
+    graph: &SkillGraph,
+    goal: &Goal,
+    gap: &Gap,
+    previous: Option<&LearningPath>,
+) -> Vec<PlannedStep> {
+    let was_at: HashMap<SkillId, usize> = previous
+        .into_iter()
+        .flat_map(|path| path.steps.iter())
+        .enumerate()
+        .map(|(at, step)| (step.skill.id, at))
+        .collect();
+    let mut items: Vec<&GapItem> = gap.missing.iter().collect();
+    // A stable sort: skills new to the path keep their gap order, after the others.
+    items.sort_by_key(|item| was_at.get(&item.skill.id).copied().unwrap_or(usize::MAX));
+    let skills: Vec<&Skill> = items.iter().map(|item| &item.skill).collect();
     prerequisite_order(graph, &skills)
         .into_iter()
-        .filter_map(|at| gap.missing.get(at))
+        .filter_map(|at| items.get(at).copied())
         .map(|item| PlannedStep {
             skill: item.skill.clone(),
             est_minutes: estimate(&item.skill, item.current),
@@ -130,8 +146,9 @@ mod tests {
     use super::*;
     use crate::domain::{
         gap::{GapAction, GapOverride, analyze},
+        path::{Advisor, Version},
         profile::{GoalKind, Profile, ProfileId, UserSkill, Years},
-        skill::{SkillId, SkillSource},
+        skill::SkillSource,
     };
 
     fn graph() -> SkillGraph {
@@ -179,11 +196,64 @@ mod tests {
     }
 
     #[test]
+    fn a_replan_keeps_the_previous_order_where_the_graph_allows() {
+        let g = graph();
+        let p = profile(
+            vec![
+                skill(&g, "PostgreSQL"),
+                skill(&g, "Docker"),
+                skill(&g, "Redis"),
+            ],
+            vec![],
+        );
+        let gap = analyze(&g, &p, &[]);
+        let first = rule_plan(&g, &p.goal, &gap, None);
+        assert_eq!(names(&first), ["SQL", "PostgreSQL", "Docker", "Redis"]);
+
+        // The developer moved Redis first; a replan with Kubernetes added keeps that.
+        let moved = ["Redis", "SQL", "PostgreSQL", "Docker"];
+        let previous = LearningPath::next_version(
+            None,
+            moved
+                .iter()
+                .map(|name| {
+                    first
+                        .iter()
+                        .find(|s| s.skill.name == *name)
+                        .unwrap()
+                        .clone()
+                })
+                .collect(),
+            Advisor::RULES,
+            &std::collections::HashMap::new(),
+        )
+        .unwrap();
+        assert_eq!(previous.version, Version::FIRST);
+        let more = profile(
+            vec![
+                skill(&g, "PostgreSQL"),
+                skill(&g, "Docker"),
+                skill(&g, "Redis"),
+                skill(&g, "Kubernetes"),
+            ],
+            vec![],
+        );
+        let gap = analyze(&g, &more, &[]);
+        let replan = rule_plan(&g, &more.goal, &gap, Some(&previous));
+        let names = names(&replan);
+        assert_eq!(names[..4], moved, "the chosen order holds");
+        assert!(
+            respects_ancestors(&g, &replan),
+            "new steps still follow what groups them"
+        );
+    }
+
+    #[test]
     fn the_plan_follows_the_gap_and_estimates_each_step() {
         let g = graph();
         let p = profile(vec![skill(&g, "Next.js"), skill(&g, "Docker")], vec![]);
         let gap = analyze(&g, &p, &[]);
-        let plan = rule_plan(&g, &p.goal, &gap);
+        let plan = rule_plan(&g, &p.goal, &gap, None);
         assert_eq!(names(&plan), ["JavaScript", "Node.js", "Next.js", "Docker"]);
         let minutes: Vec<u32> = plan.iter().map(|s| s.est_minutes.get()).collect();
         assert_eq!(minutes, [1200, 600, 600, 1200]);
@@ -208,7 +278,7 @@ mod tests {
             gap.missing[0].skill.name, "React.js",
             "the gap lists adds last"
         );
-        let plan = rule_plan(&g, &p.goal, &gap);
+        let plan = rule_plan(&g, &p.goal, &gap, None);
         assert_eq!(names(&plan), ["JavaScript", "React.js"]);
         assert!(respects_ancestors(&g, &plan));
         assert_eq!(
@@ -239,7 +309,7 @@ mod tests {
     fn a_weak_skill_says_how_much_of_the_time_to_plan() {
         let g = graph();
         let p = profile(vec![skill(&g, "PostgreSQL")], vec![(skill(&g, "SQL"), 2)]);
-        let plan = rule_plan(&g, &p.goal, &analyze(&g, &p, &[]));
+        let plan = rule_plan(&g, &p.goal, &analyze(&g, &p, &[]), None);
         assert_eq!(names(&plan), ["SQL", "PostgreSQL"]);
         assert!(
             plan[0]

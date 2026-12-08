@@ -16,7 +16,7 @@ use crate::{
     AppState,
     domain::{
         gap::NewGapSkill,
-        path::StepUpdate,
+        path::{StepMove, StepUpdate},
         practice::NewSession,
         profile::{NewProfile, ProfileId},
         skill::SkillId,
@@ -41,6 +41,8 @@ pub(crate) fn router() -> Router<AppState> {
             post(set_step_status),
         )
         .route("/profiles/{id}/sessions", post(log_session))
+        .route("/profiles/{id}/path/review", post(review_path))
+        .route("/profiles/{id}/path/moves", post(move_step))
 }
 
 async fn index(State(state): State<AppState>) -> Result<Markup, PageError> {
@@ -71,13 +73,28 @@ async fn show(
     PagePath(id): PagePath<ProfileId>,
 ) -> Result<Markup, PageError> {
     let page = flow::page_of(&state, id).await?;
-    Ok(views::profile(
-        &page.profile,
-        &page.gap,
-        page.report.as_ref(),
-        page.today.as_ref(),
-        &page.skills,
-    ))
+    Ok(views::profile(&page, None))
+}
+
+/// Shows the profile page with the advisor's argument about the order (200). The review
+/// changes nothing, so there is nothing to redirect after.
+async fn review_path(
+    State(state): State<AppState>,
+    PagePath(id): PagePath<ProfileId>,
+) -> Result<Markup, PageError> {
+    let review = flow::review_path(&state, id).await?;
+    let page = flow::page_of(&state, id).await?;
+    Ok(views::profile(&page, Some(&review)))
+}
+
+/// Applies a move of one step, then shows the path with what changed (303).
+async fn move_step(
+    State(state): State<AppState>,
+    PagePath(id): PagePath<ProfileId>,
+    PageForm(step_move): PageForm<StepMove>,
+) -> Result<Redirect, PageError> {
+    flow::move_step(&state, id, step_move).await?;
+    Ok(back_to(id, "path"))
 }
 
 /// Adds a skill to the gap (or restores a removed one), then shows the profile again (303).

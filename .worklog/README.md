@@ -39,7 +39,7 @@ The first command should list the commits for that decision. The second should s
 | Interface (API, CLI, UI, other) | JSON API + small server-rendered HTML UI |
 | Coding agent(s) and model(s) | Claude Code (Claude Opus 5.5) |
 | LLM used in the agent feature | Claude via the Anthropic Messages API |
-| Extensions built, if any | Steady replans (Claude sees its last plan; estimate deadband), daily practice ("Today") |
+| Extensions built, if any | Steady replans (estimate deadband), daily practice ("Today"), "Challenge the order" |
 
 ## Decisions
 
@@ -53,8 +53,7 @@ The first command should list the commits for that decision. The second should s
   module, `anyhow` only at the edges. Logic lives in the library crate, so tests drive the router with `oneshot`.
 - **Why:** axum keeps handlers plain async fns, sqlx keeps SQL visible, and SQLite needs no setup for judges.
   Trade-off: runtime-checked queries. Lints: `unsafe_code = forbid`; `unwrap` and `expect` warn outside tests.
-- **Agent's role:** I chose Rust and the plan. The agent scaffolded the crate with current versions, found that
-  reqwest 0.13 renamed `rustls-tls` (now the default TLS backend), and removed a duplicated `target` ignore rule.
+- **Agent's role:** I chose Rust. The agent scaffolded current versions and caught reqwest 0.13's TLS feature rename.
 - **Commits:** `696e234`
 - **Looking back:**
 
@@ -63,14 +62,11 @@ The first command should list the commits for that decision. The second should s
 - **When:** day 5
 - **Area:** agent setup, tooling
 - **Context:** idiomatic Rust must be the default, and rules like intact history and no secrets can't rest on memory.
-- **Options considered:** one big CLAUDE.md; rules with no enforcement; AGENTS.md as the tool-neutral source
-  (`CLAUDE.md` = `@AGENTS.md`), rules in `.claude/rules/` scoped by `paths:`, and hooks for the non-negotiables.
+- **Options considered:** one big CLAUDE.md; unenforced rules; AGENTS.md plus path-scoped rules and blocking hooks.
 - **Choice:** the third: Node hooks (`guard-bash`, `guard-secrets`, `cargo-check`) that block with exit code 2; rules
   for Rust, axum, sqlx, LLM and the worklog; three skills; a read-only `rust-reviewer` subagent. I commit by hand.
-- **Why:** path-scoped rules load only when needed, hooks are deterministic where prompts are not, and Node runs the
-  same in Git Bash and PowerShell. Trade-offs: regex guards are heuristic, and `cargo check` per edit costs seconds.
-- **Agent's role:** I set the structure. The agent read the current Claude Code, axum, tower-http and sqlx docs, wrote
-  the files and tested each hook both ways; it found Git Bash lacks cargo on `PATH` (the check hook adds it).
+- **Why:** scoped rules load only when needed and hooks are deterministic. Trade-off: regex guards are heuristic.
+- **Agent's role:** I set the structure. The agent wrote the files, tested each hook both ways, found Git Bash lacks cargo.
 - **Commits:** `234ac7e`, `87044c9`
 - **Looking back:**
 
@@ -79,14 +75,11 @@ The first command should list the commits for that decision. The second should s
 - **When:** day 5
 - **Area:** architecture, code quality
 - **Context:** idiom is scored; agent-written code tends toward long files, layering traits, DTO copies and dashes.
-- **Options considered:** classic layered design (repository and service traits, separate DTOs per layer); a flat
-  module with no rules; four modules with inward dependencies and traits only where there are two real implementations.
-- **Choice:** `domain` (pure, no axum, sqlx or reqwest), `advisor` (`PathAdvisor` with LLM and rule implementations),
-  `store` (plain sqlx functions, no repository trait), `http` (thin handlers and UI). At most 400 lines of non-test
-  code per file; `clippy::too_many_lines` at 60. No em or en dashes anywhere; US spelling.
+- **Options considered:** layers (repository and service traits, DTOs per layer); a flat crate; four inward modules.
+- **Choice:** `domain` (pure), `advisor` (`PathAdvisor`: LLM and rules), `store` (plain sqlx functions), `http` (thin
+  handlers and UI); at most 400 non-test lines per file and 60 per function; no em or en dashes; US spelling.
 - **Why:** fewer abstractions read as idiomatic Rust; the one trait has a real job. Trade-off: store tests use SQLite.
-- **Agent's role:** I set the rules. The agent wired them into AGENTS.md, the rules, a `style-check` hook and
-  `/ship-check`, and proved the lint fires at 61 lines, not 60. The new hook caught dashes in the agent's own edits.
+- **Agent's role:** I set the rules. The agent wired them into hooks and `/ship-check`; the lint fires at 61 lines, not 60.
 - **Commits:** `f6fbdd2`
 - **Looking back:**
 
@@ -107,13 +100,11 @@ The first command should list the commits for that decision. The second should s
 - **When:** day 5
 - **Area:** data
 - **Context:** profiles must survive restarts, and skills outside the graph (Rust, Elixir) must work like graph skills.
-- **Options considered:** in-memory state; a JSON file; SQLite via sqlx. For custom skills: a separate table, or
-  one `skills` table with a `source` column.
+- **Options considered:** in-memory state, a JSON file or SQLite; custom skills in a table of their own or not.
 - **Choice:** sqlx 0.9 with only `sqlite-bundled`; one `skills` table with graph rows upserted parent-first and unknown
   names as `custom` rows (`COLLATE NOCASE`, ids from 1,000,000, promoted if the graph gains them); numbered
   migrations, so no dates in the repo; aliases ("Go" to "Golang") map names before lookup.
-- **Why:** zero setup (SQLite is compiled in), foreign keys and `CHECK`s back the domain rules, and one table treats
-  both skill kinds alike. Trade-off: NOCASE folds ASCII only, so the domain folds ASCII case too.
+- **Why:** zero setup, and `CHECK`s and foreign keys back the domain. Trade-off: NOCASE folds ASCII case only.
 - **Agent's role:** the agent read the sqlx 0.9 changelog and source. The reviewer caught custom ids that could collide
   with graph ids (hence the reserved range); a smoke test showed "Go" turning custom (hence the aliases).
 - **Commits:** `fe1a1a2`
@@ -127,8 +118,7 @@ The first command should list the commits for that decision. The second should s
 - **Options considered:** raw DTOs validated in handlers; domain types that can't hold invalid values, deserialized.
 - **Choice:** newtypes with `#[serde(try_from)]` and one `NewProfile` constructor (duplicates, limits);
   `deny_unknown_fields`; an `ApiJson` extractor turns any rejection into our JSON error with 400.
-- **Why:** "parse, don't validate": once a `NewProfile` exists it is valid, and the API and the HTML form share
-  the same constructor. Trade-off: serde error messages are less friendly than hand-written ones.
+- **Why:** parse, don't validate: a `NewProfile` is valid once it exists, for the API and the form alike.
 - **Agent's role:** the agent confirmed the 422 default in axum's source and used the documented derive pattern.
 - **Commits:** `fe1a1a2`
 - **Looking back:**
@@ -138,15 +128,13 @@ The first command should list the commits for that decision. The second should s
 - **When:** day 5
 - **Area:** domain, data
 - **Context:** P2 needs a deterministic gap from the graph, a "known well enough" threshold, and user adds and removes.
-- **Options considered:** threshold level 2, 3 or 4, or years-based; targets only, or targets plus graph ancestors;
-  storing the final gap, or storing only the user's overrides and recomputing.
+- **Options considered:** known at level 2, 3 or 4; targets with or without ancestors; storing the gap or overrides.
 - **Choice:** a pure `gap::analyze(graph, profile, overrides)`: each target pulls in its unknown ancestors, root first.
   Known means level 3 ("competent" in the Dreyfus model). `gap_overrides` keeps one add or remove per skill; adds come
   last, a removed target drops its foundations, and removing an add deletes it.
 - **Why:** gap analysis compares a required level with the current one, so we show both. Storing only overrides keeps
   the gap correct if the graph changes, and ancestors first gives P3 a valid order for free.
-- **Agent's role:** the agent researched the Dreyfus stages and gap analysis, proposed level 3, and wrote the code and
-  tests. The `rust-reviewer` subagent found three edge cases, all fixed with tests. The user asked for P2.
+- **Agent's role:** the agent researched the Dreyfus stages and proposed level 3; the reviewer found three edge cases.
 - **Commits:** `86c6a72`
 - **Looking back:**
 
@@ -168,14 +156,12 @@ The first command should list the commits for that decision. The second should s
 - **When:** day 5
 - **Area:** agent, domain, data
 - **Context:** P4 needs Claude to personalize the path, and the scoring weighs how it behaves when the call fails.
-- **Options considered:** prose or tool use or structured JSON output; retry by status or every error; call Claude
-  inside the write transaction or before it; drop skippable steps or flag them.
+- **Options considered:** prose, tool use or structured output; what to retry; calling Claude inside the lock or not.
 - **Choice:** structured output parsed into typed structs and checked whole by pure `check_plan`; one retry (timeouts,
   dropped connections, 429, 5xx) honoring `retry-after` and `x-should-retry`, 45 s cap; `FallbackAdvisor` returns a
   plan, never a `Result`; advise, then save if the gap is unchanged; a `skip_reason` hint; a dev switch forces failures.
 - **Why:** a schema stops malformed replies and the checker stops wrong ones; an LLM call must not hold SQLite's lock.
-- **Agent's role:** the agent read the API's error, retry and output docs and wrote the code and mock-API tests. After
-  review, the user had it retry dropped connections and test the mid-plan gap race, then ran it live with a key.
+- **Agent's role:** the agent wrote it from the API docs; the user had it retry dropped connections and test the race.
 - **Commits:** `24b847d`, `f51e036`
 - **Looking back:**
 
@@ -191,6 +177,20 @@ The first command should list the commits for that decision. The second should s
 - **Why:** the prompt reduces drift and the band guarantees a diff shows only real change. One miss doesn't break a
   habit (Lally et al., 2010); spaced practice beats cramming (Cepeda et al., 2006).
 - **Agent's role:** the user asked for the drift fix first; the agent researched, designed and mutation-tested both.
+- **Commits:** `208a52d`
+- **Looking back:**
+
+### D11. "Challenge the order": Claude argues for one checked move, and the rules defend the order
+
+- **When:** day 5
+- **Area:** agent, domain, UI
+- **Context:** the brief's third extension idea: an agent that argues about the order of the path.
+- **Options considered:** a free-form critique; Claude reorders the whole path; one move the developer can accept.
+- **Choice:** `PathAdvisor::review` returns an argument and at most one move, checked by pure `StepMove::apply`. It
+  saves a version that keeps its advisor tag (diff: "Moved"), and later rule replans keep the developer's order.
+- **Why:** one move is easy to judge and to check, and any failure, an invalid move included, leaves the rules
+  defending the order with the reason on the badge, like every other LLM call here.
+- **Agent's role:** the user asked for it after P6; the agent designed, built and mutation-tested it.
 - **Commits:**
 - **Looking back:**
 

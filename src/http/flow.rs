@@ -13,10 +13,10 @@ use anyhow::anyhow;
 
 use crate::{
     AppState,
-    advisor::AdviceRequest,
+    advisor::{AdviceRequest, Review, ReviewRequest},
     domain::{
         gap::{self, Gap},
-        path::{LearningPath, StepStatus},
+        path::{LearningPath, StepMove, StepStatus},
         practice::{Day, StudyMinutes, StudySession, Today},
         profile::{Profile, ProfileId, SkillName},
         progress::PathReport,
@@ -135,6 +135,56 @@ pub(super) async fn build_path(state: &AppState, id: ProfileId) -> Result<Built,
     let created = plan_and_save(state, &profile, &gap, previous.as_ref())
         .await?
         .is_some();
+    built(state, id, created).await
+}
+
+/// Asks the advisor to argue about the order of profile `id`'s path ("Challenge the
+/// order", decision D11). An LLM failure is not an error: the rules defend the order,
+/// tagged with the reason.
+///
+/// # Errors
+/// [`AppError::NotFound`] if there is no such profile or it has no path yet;
+/// [`AppError::Store`] on a database failure.
+pub(super) async fn review_path(state: &AppState, id: ProfileId) -> Result<Review, AppError> {
+    let profile = find_profile(state, id).await?;
+    let path = store::paths::latest(state.pool(), id)
+        .await?
+        .ok_or_else(|| no_path(id))?;
+    let request = ReviewRequest {
+        graph: state.graph(),
+        profile: &profile,
+        path: &path,
+    };
+    Ok(state.advisor().review(&request).await)
+}
+
+/// Moves one step of profile `id`'s path (an accepted proposal, or the developer's own
+/// choice) and saves the result as a new version. The version keeps the advisor of the
+/// one it reorders: the steps, estimates and rationales are still that advisor's. The
+/// move is checked against the latest version, whichever version was reviewed.
+///
+/// # Errors
+/// [`AppError::NotFound`] if there is no such profile, no path, or no step for a skill in
+/// the move; [`AppError::BadMove`] if the step isn't to do or the move breaks the order;
+/// [`AppError::Store`] on a database failure.
+pub(super) async fn move_step(
+    state: &AppState,
+    id: ProfileId,
+    step_move: StepMove,
+) -> Result<Built, AppError> {
+    find_profile(state, id).await?;
+    let mut tx = WriteTx::begin(state.pool()).await?;
+    let path = store::paths::latest_in(&mut tx, id)
+        .await?
+        .ok_or_else(|| no_path(id))?;
+    let plan = step_move.apply(state.graph(), &path)?;
+    let saved = store::paths::save_plan(&mut tx, id, plan, path.produced_by).await?;
+    tx.commit().await?;
+    built(state, id, saved.is_some()).await
+}
+
+/// The report after a save that `created` a version, or found the plan unchanged.
+async fn built(state: &AppState, id: ProfileId, created: bool) -> Result<Built, AppError> {
     let report = report_of(state, id)
         .await?
         .ok_or_else(|| anyhow!("profile {id} has no path right after saving one"))?;

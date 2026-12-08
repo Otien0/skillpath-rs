@@ -4,7 +4,8 @@ paths:
 ---
 # LLM / agent-feature rules (scored: "how well it works, including when an LLM call fails")
 
-- One trait: `PathAdvisor` with an `async fn advise(&self, req: &AdviceRequest) -> Result<Advice, AdvisorError>`.
+- One trait: `PathAdvisor` with an `async fn advise(&self, req: &AdviceRequest) -> Result<Advice, AdvisorError>`, and
+  `review` (argue about the order, at most one checked move) with the same fallback rules.
   Implementations: `LlmAdvisor` (Claude Messages API via `reqwest`) and `RuleAdvisor` (deterministic, never fails).
 - A `FallbackAdvisor` (or a function) tries the LLM, and on **any** `AdvisorError` logs it and uses `RuleAdvisor`.
   The result records `produced_by` (`Llm` | `Rules { reason }`), and the UI shows it.

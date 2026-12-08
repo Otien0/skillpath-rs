@@ -2,10 +2,7 @@
 //! reply must follow (sent as `output_config.format`, so the API enforces it), and the
 //! typed parsing of the reply. No I/O here.
 
-use std::{
-    collections::{HashMap, HashSet},
-    fmt,
-};
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize, Serializer, ser};
 use serde_json::{Value, json};
@@ -15,7 +12,7 @@ use crate::{
     domain::{
         gap::{GapItem, GapReason},
         path::{self, LearningPath, MAX_TEXT, Minutes, ProposedStep},
-        profile::Goal,
+        profile::{Goal, Profile},
         skill::SkillId,
     },
 };
@@ -25,7 +22,7 @@ const MAX_TOKENS: u32 = 16_000;
 /// Planning a short list is a modest task: low effort keeps an attempt inside its timeout.
 const EFFORT: &str = "low";
 
-/// A reply cut off mid-JSON, for the forced `bad_json` failure.
+/// A reply cut off mid-JSON, for the forced `bad_json` failure (of any request).
 pub(super) const TRUNCATED_REPLY: &str = r#"{"steps": [{"skill_id": 1, "minutes": "#;
 
 const SYSTEM: &str = "\
@@ -53,22 +50,22 @@ developer last time, which they track their progress against. Keep that estimate
 relative order of those steps, unless something in the input that bears on the step changed \
 (for example a new step it builds on, or a new known skill that transfers).";
 
-/// The request body for one advice call.
+/// The request body for one call; `C` is the JSON context sent as the user message.
 #[derive(Serialize)]
-pub(super) struct MessagesRequest<'a> {
+pub(super) struct MessagesRequest<'a, C> {
     model: &'a str,
     max_tokens: u32,
     system: &'static str,
-    messages: [UserMessage<'a>; 1],
+    messages: [UserMessage<C>; 1],
     output_config: OutputConfig,
     /// Server-side refusal fallback: a declined request is retried on another model.
     fallbacks: &'static str,
 }
 
 #[derive(Serialize)]
-struct UserMessage<'a> {
+struct UserMessage<C> {
     role: &'static str,
-    content: JsonText<Context<'a>>,
+    content: JsonText<C>,
 }
 
 #[derive(Serialize)]
@@ -95,21 +92,34 @@ impl<T: Serialize> Serialize for JsonText<T> {
     }
 }
 
-/// The request for `request`, asking `model`.
-pub(super) fn request_body<'a>(model: &'a str, request: &AdviceRequest<'a>) -> MessagesRequest<'a> {
+/// The advice request for `request`, asking `model`.
+pub(super) fn request_body<'a>(
+    model: &'a str,
+    request: &AdviceRequest<'a>,
+) -> MessagesRequest<'a, Context<'a>> {
+    messages_request(model, SYSTEM, context(request), schema())
+}
+
+/// A request asking `model`, under `system`, about `context`, for a reply in `schema`.
+pub(super) fn messages_request<'a, C>(
+    model: &'a str,
+    system: &'static str,
+    context: C,
+    schema: Value,
+) -> MessagesRequest<'a, C> {
     MessagesRequest {
         model,
         max_tokens: MAX_TOKENS,
-        system: SYSTEM,
+        system,
         messages: [UserMessage {
             role: "user",
-            content: JsonText(context(request)),
+            content: JsonText(context),
         }],
         output_config: OutputConfig {
             effort: EFFORT,
             format: Format {
                 kind: "json_schema",
-                schema: schema(),
+                schema,
             },
         },
         fallbacks: "default",
@@ -143,11 +153,18 @@ fn schema() -> Value {
 }
 
 #[derive(Serialize)]
-struct Context<'a> {
+pub(super) struct Context<'a> {
+    #[serde(flatten)]
+    developer: Developer<'a>,
+    steps: Vec<StepView<'a>>,
+}
+
+/// Who the developer is: shared by every request about them.
+#[derive(Serialize)]
+pub(super) struct Developer<'a> {
     goal: GoalView<'a>,
     years_of_experience: u8,
     known_skills: Vec<KnownView<'a>>,
-    steps: Vec<StepView<'a>>,
 }
 
 #[derive(Serialize)]
@@ -193,7 +210,7 @@ fn context<'a>(request: &AdviceRequest<'a>) -> Context<'a> {
         graph,
         profile,
         gap,
-        previous: _,
+        previous: last_version,
     } = *request;
     let previous = previous_steps(request.anchor());
     let items: HashMap<SkillId, &GapItem> = gap
@@ -203,7 +220,7 @@ fn context<'a>(request: &AdviceRequest<'a>) -> Context<'a> {
         .collect();
     let in_gap: HashSet<SkillId> = items.keys().copied().collect();
 
-    let steps = path::rule_plan(graph, &profile.goal, gap)
+    let steps = path::rule_plan(graph, &profile.goal, gap, last_version)
         .into_iter()
         .filter_map(|step| items.get(&step.skill.id).map(|item| (step, *item)))
         .map(|(step, item)| StepView {
@@ -228,6 +245,14 @@ fn context<'a>(request: &AdviceRequest<'a>) -> Context<'a> {
         .collect();
 
     Context {
+        developer: developer(profile),
+        steps,
+    }
+}
+
+/// `profile`'s goal, experience and known skills, as Claude sees them.
+pub(super) fn developer(profile: &Profile) -> Developer<'_> {
+    Developer {
         goal: GoalView {
             kind: profile.goal.kind.as_str(),
             title: &profile.goal.title,
@@ -248,7 +273,6 @@ fn context<'a>(request: &AdviceRequest<'a>) -> Context<'a> {
                 years: s.years.get(),
             })
             .collect(),
-        steps,
     }
 }
 
@@ -273,69 +297,6 @@ fn why(goal: &Goal, reason: &GapReason) -> String {
         }
         GapReason::Added => "the developer added it".to_owned(),
     }
-}
-
-/// Why Claude stopped. Only `EndTurn` means a finished reply.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum StopReason {
-    EndTurn,
-    MaxTokens,
-    Refusal,
-    /// Any other reason, a missing one, or a finished reply with no text.
-    #[serde(other)]
-    Other,
-}
-
-impl fmt::Display for StopReason {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::EndTurn => "end_turn",
-            Self::MaxTokens => "max_tokens",
-            Self::Refusal => "refusal",
-            Self::Other => "unexpected reply",
-        })
-    }
-}
-
-/// The parts of a Messages API reply that matter here.
-#[derive(Deserialize)]
-struct MessageReply {
-    content: Vec<Block>,
-    stop_reason: Option<StopReason>,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-enum Block {
-    Text {
-        text: String,
-    },
-    /// Thinking and any other block kinds.
-    #[serde(other)]
-    Other,
-}
-
-/// The JSON text of a successful reply.
-///
-/// # Errors
-/// [`AdvisorError::BadJson`] if the body isn't a Messages reply; [`AdvisorError::Incomplete`]
-/// if Claude stopped for any reason other than finishing (a refusal, the token cap) or sent
-/// no text.
-pub(super) fn reply_text(body: &[u8]) -> Result<String, AdvisorError> {
-    let reply: MessageReply = serde_json::from_slice(body).map_err(AdvisorError::BadJson)?;
-    match reply.stop_reason.unwrap_or(StopReason::Other) {
-        StopReason::EndTurn => {}
-        other => return Err(AdvisorError::Incomplete(other)),
-    }
-    reply
-        .content
-        .into_iter()
-        .find_map(|block| match block {
-            Block::Text { text } => Some(text),
-            Block::Other => None,
-        })
-        .ok_or(AdvisorError::Incomplete(StopReason::Other))
 }
 
 #[derive(Deserialize)]

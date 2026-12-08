@@ -129,6 +129,13 @@ one transaction.
   algorithms, round-trip tested over 800 years. `Today::new` counts logged time against each step's estimate,
   keeps the streak alive until the day ends, and never raises the daily target after a miss.
 
+- Challenge the order (D11): `PathAdvisor::review(&ReviewRequest { graph, profile, path })` returns a `Review
+  { argument, proposal: Option<Proposal { skill, before }>, produced_by }`. `RuleAdvisor` defends the order;
+  `FallbackAdvisor::review` uses it on any `AdvisorError` (`InvalidReview(ReviewViolation)` for a bad argument or
+  move) and skips the LLM with fewer than two steps to do. A proposal is checked by the pure `StepMove::apply` (only
+  a `Todo` step moves, never before a graph ancestor on the path), which `POST .../path/moves` runs again on apply.
+  The moved version keeps its `produced_by`; `rule_plan(.., previous)` starts a replan from the previous order.
+
 ## Open decisions (each gets a D-id in the worklog when made)
 
 - None for P3 and P4: the gap's "known" threshold is D7, ordering and estimates are D8, the advisor design is D9.

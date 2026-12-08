@@ -369,7 +369,12 @@ mod tests {
     }
 
     fn plan(graph: &SkillGraph, profile: &Profile) -> Vec<PlannedStep> {
-        rule_plan(graph, &profile.goal, &gap::analyze(graph, profile, &[]))
+        rule_plan(
+            graph,
+            &profile.goal,
+            &gap::analyze(graph, profile, &[]),
+            None,
+        )
     }
 
     /// Saves `plan` in its own committed transaction.

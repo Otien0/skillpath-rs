@@ -56,11 +56,12 @@ extensions can appear in the video.
   paths run against a local mock of the Messages API. Run live with a key: a 5-step path in about 7 s, then a gap
   change replanned by Claude as v2 with its diff.
 
-## P6: Extensions (done; D10)
+## P6: Extensions (done; D10, D11)
 - Candidates, from the brief: "what to skip" from known languages (partly in P4); an agent that argues about the order;
   "20 minutes before standup" sessions that recover after a missed day.
 - Built: steady replans (Claude sees its previous plan, and a deadband keeps steps that only drifted) and daily
-  practice ("Today": focus, logged minutes, streak, a kind return after missed days). Not built: the arguing agent.
+  practice ("Today": focus, logged minutes, streak, a kind return after missed days), and "Challenge the order"
+  (Claude argues for one checked move or defends the order; the rules defend it on any failure).
 - **Done means:** each one works, appears in the README's Extensions list, and gets a moment in the video.
 
 ## P5: Ship
