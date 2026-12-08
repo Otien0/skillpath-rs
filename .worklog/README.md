@@ -182,7 +182,7 @@ The first command should list the commits for that decision. The second should s
 - **Agent's role:** the agent researched the Dreyfus stages and gap-analysis practice, proposed level 3, and wrote the
   algorithm and tests. The `rust-reviewer` subagent found three edge cases (an added known skill listed twice, foundations
   kept for a removed target, stale rows after removing an add); all three were fixed with tests. The user asked for P2.
-- **Commits:** (fill in after you commit)
+- **Commits:** `86c6a72`
 - **Looking back:**
 
 ## Anything else
