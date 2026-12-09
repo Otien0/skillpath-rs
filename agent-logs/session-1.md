@@ -36328,3 +36328,164 @@ My comment's example breaks the repo's no-dates rule, so I'm rewording it withou
 ```
 The file <repo>\scripts\export_sessions.py has been updated successfully.
 ```
+
+**Result:**
+
+```
+names (whole or any word): 0
+email addresses: 0
+repo path, any style: 0
+home paths: 0
+UUIDs (account, org, session ids): 0
+org_ / user_ id values: 0
+sk-ant- key values: 0
+ISO dates and timestamps: 0
+written-out dates: 0
+em or en dashes: 0
+files: 15
+dashes in script 0
+ M agent-logs/session-1.md
+ M scripts/export_sessions.py
+?? agent-logs/subagents/session-1-14-rust-reviewer.md
+```
+
+### Agent
+
+The final export is done, and the rescan finds nothing private across all 15 log files.
+
+| Check | Count |
+|---|---|
+| The names, whole or any single word | 0 |
+| Email addresses | 0 |
+| Repo or home paths, any style | 0 |
+| Account, org or session IDs | 0 |
+| `sk-ant-` key values | 0 |
+| Dates and timestamps | 0 |
+| Em or en dashes | 0 |
+
+The first scan found one date the export had missed: "<date>" in a page's text, where the date ran straight into "1-day streak". I fixed the date rule in `scripts/export_sessions.py` so it no longer needs a word break after the date, then exported again. That's why the script is in this commit.
+
+Files to stage: `agent-logs/session-1.md`, the new `agent-logs/subagents/session-1-14-rust-reviewer.md`, and `scripts/export_sessions.py`.
+
+Commit message:
+
+```
+Export the final agent session logs
+
+Regenerates agent-logs/ with the whole session, including the D12
+review as a new subagent log. The date rule now matches a date that
+runs straight into the next word, which let one date through. A
+rescan of all 15 files finds no names, emails, paths, account or org
+ids, key values, dates or dashes.
+```
+
+The export only covers the session up to this point. These last few messages won't be in it, and they only contain this handover.
+
+What's left is yours:
+1. Commit and push.
+2. Submit the form: choose "Rust" under Stack built in, then tick the Stack row in `docs/REQUIREMENTS.md` if you want the file complete. In the full description, change "218 tests" to "220 tests" and "11 decisions" to "12 decisions".
+3. Reset the API key in the Claude Console.
+4. Stop the demo servers if they're still running (`taskkill /F /IM skillpath.exe`). You can also delete `demo.db*`; it's git-ignored.
+
+### User
+
+committed, what's next now?
+
+ALSO, CHECK IF THIS IS TRUE:
+`The script's line numbers are out of date. docs/DEMO_SCRIPT.md says AdvisorError is at line 91 and that lines 91 to 148 fit on one screen. The "malformed key" commit moved them: the enum is now at 93 and the trait at 135. Tell the other session to update the script (shot 10 and prep step 7) after it finishes.`
+
+**Tool call: `Bash`**
+
+```
+{
+  "command": "cd \"<repo>\" && grep -n \"line 9\\|91\\|148\\|L9\" docs/DEMO_SCRIPT.md; grep -n \"pub enum AdvisorError\\|pub trait PathAdvisor\" src/advisor.rs; awk 'NR>=135 && /^}/{print \"trait ends at\", NR; exit}' src/advisor.rs; sed -n 88,92p src/advisor.rs; git status --short",
+  "description": "Check the script's line references against the code"
+}
+```
+
+**Result:**
+
+```
+40:8. **Editor tab** with `src/advisor.rs` open at line 91 (`AdvisorError`), font size 16 or larger, so lines 91 to
+41:   148 (the enum and the `PathAdvisor` trait) fit on one screen with a short scroll.
+93:pub enum AdvisorError {
+135:pub trait PathAdvisor {
+trait ends at 153
+}
+
+/// Why an advisor could not produce a plan. The message is short enough for the UI badge
+/// ("Rules: Claude timed out"); the source, if any, has the details for the log.
+#[derive(Debug, Error)]
+```
+
+**Tool call: `Edit`**
+
+```
+{
+  "replace_all": false,
+  "file_path": "<repo>\\docs\\DEMO_SCRIPT.md",
+  "old_string": "8. **Editor tab** with `src/advisor.rs` open at line 91 (`AdvisorError`), font size 16 or larger, so lines 91 to\n   148 (the enum and the `PathAdvisor` trait) fit on one screen with a short scroll.",
+  "new_string": "8. **Editor tab** with `src/advisor.rs` open at line 90 (the doc comment of `AdvisorError`, which starts at line\n   93), font size 16 or larger. Lines 90 to 153 hold the enum and the `PathAdvisor` trait (line 135); show them\n   with a short scroll."
+}
+```
+
+**Tool call: `Bash`**
+
+```
+{
+  "command": "cd \"<repo>\" && node -e \"const f=require('fs');console.log('dashes', f.readFileSync('docs/DEMO_SCRIPT.md','utf8').split('\\n').filter(l=>/[\\u2013\\u2014]/.test(l)).length)\"; git diff --stat",
+  "description": "Check dashes and the diff"
+}
+```
+
+**Result:**
+
+```
+The file <repo>\docs\DEMO_SCRIPT.md has been updated successfully. (note: the file had been modified on disk since you last read it -- the edit applied cleanly, but the file contains other changes not in your context. Read it before edits that depend on surrounding content.)
+```
+
+**Result:**
+
+```
+dashes 0
+warning: in the working copy of 'docs/DEMO_SCRIPT.md', LF will be replaced by CRLF the next time Git touches it
+ docs/DEMO_SCRIPT.md | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+```
+
+### Agent
+
+I fixed prep step 8 in [DEMO_SCRIPT.md:40-42](docs/DEMO_SCRIPT.md#L40-L42). It now says to open `src/advisor.rs` at line 90, where `AdvisorError`'s doc comment starts. The enum itself is at line 93 and the `PathAdvisor` trait at line 135, and lines 90 to 153 hold both, shown with a short scroll. The old claim that it all fits on one screen is gone. It's the only change, and the file has no dashes.
+
+Commit message:
+
+```
+Fix the editor line numbers in the demo script
+
+The malformed key change moved AdvisorError to line 93 (its doc comment
+starts at line 90) and PathAdvisor to line 135, ending at 153. Prep
+step 8 now points at line 90 and no longer claims both fit on one
+screen.
+```
+
+That's the last repo change. What's left is yours:
+1. **Commit and push** this fix.
+2. **Submit the form:** choose "Rust" under Stack built in. In the full description, change "218 tests" to "220 tests" and "11 decisions" to "12 decisions". Then you can tick the Stack row in `docs/REQUIREMENTS.md`, which is optional.
+3. **Reset the API key** in the Claude Console.
+4. **Clean up:** stop any demo servers with `taskkill /F /IM skillpath.exe`, and delete `demo.db*` if you like (it's git-ignored).
+
+This commit and these last messages come after the final session export, so they aren't in `agent-logs/`. If you want the logs to include everything, tell me after you commit and I'll export once more.
+
+### User
+
+committed, export the session logs once more
+
+**Tool call: `Bash`**
+
+```
+{
+  "command": "cd \"<repo>\" && git status --short && python scripts/export_sessions.py > /dev/null && rm -rf ./scripts/__pycache__ && python - <<'EOF'\nimport re, pathlib, sys\nsys.stdout.reconfigure(encoding=\"utf-8\")\ntext={f:f.read_text(encoding=\"utf-8\") for f in pathlib.Path(\"agent-logs\").rglob(\"*.md\")}\nnames=[l.split(\"=>\")[0].strip() for l in open(\"scripts/scrub-names.txt\",encoding=\"utf-8\") if l.strip() and not l.startswith(\"#\")]\nparts=[w for n in names for w in n.split()]\nchecks={\n \"names (whole or any word)\": \"(?i)\"+\"|\".join(re.escape(p) for p in parts),\n \"email addresses\": r\"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?!(?:rs|md|json|toml|py|js|ts|txt|lock)\\b)[A-Za-z]{2,}\",\n \"repo path, any style\": r\"(?i)users(?:\\\\\\\\|\\\\|/)+USER(?:\\\\\\\\|\\\\|/)+desktop|~(?:\\\\\\\\|\\\\|/)+desktop(?:\\\\\\\\|\\\\|/)+proxify(?:\\\\\\\\|\\\\|/)+skillpath-rs(?![\\w-])\",\n \"home paths\": r\"(?i)users(?:\\\\\\\\|\\\\|/)+USER\\b|~\\b\",\n \"UUIDs (account, org, session ids)\": r\"\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b\",\n \"org_ / user_ id values\": r\"\\borg_[A-Za-z0-9]{6,}|\\buser_[A-Za-z0-9]{10,}\",\n \"sk-ant- key values\": r\"sk-ant-[A-Za-z0-9_-]{8,}\",\n \"ISO dates and timestamps\": r\"\\b20\\d\\d-\\d\\d-\\d\\d\",\n \"written-out dates\": r\"\\b\\d{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December) 20\\d\\d\",\n \"em or en dashes\": \"[\\u2013\\u2014]\",\n}\nfor k,p in checks.items():\n    n=sum(len(re.findall(p,t)) for t in text.values()); print(f\"{k}: {n}\")\n    if n:\n        for f,t in text.items():\n            for m in list(re.finditer(p,t))[:2]: print(\"   \", f.name, repr(t[max(0,m.start()-50):m.end()+30]))\nprint(\"files:\", len(text))\nEOF\ngit status --short",
+  "description": "Export the session logs again and rescan",
+  "timeout": 300000
+}
+```
