@@ -7,6 +7,8 @@ personal learning path. It finds the missing skills using the skill graph in [`s
 into steps with time estimates, tracks progress, and uses an LLM to refine the path, falling back to deterministic rules
 if the LLM call fails. Built for Proxify's "Go beyond your stack" hackathon.
 
+Demo video: <https://www.loom.com/share/bc991931ae804a40ba9f0ad9d928aec4>
+
 > **Status:** skill profiles (P1), gap analysis (P2), the learning path with progress tracking (P3), the Claude
 > advisor with its rule fallback (P4) and two extensions (P6) work end to end in the UI and the API, run live against
 > Claude and against a local mock of the Messages API for the failure paths. `TODO (Pn)` marks work planned for phase *n* in

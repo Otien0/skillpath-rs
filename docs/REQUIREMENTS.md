@@ -44,13 +44,13 @@ Any interface: API, CLI or UI. The README must explain how to run it locally.
 
 | Item | What is needed | Done |
 |---|---|---|
-| Repository | Link to the code in our own **public** repo. | [ ] |
-| README | Names the stack (Rust) and explains how to run it locally. | [ ] |
+| Repository | Link to the code in our own **public** repo. | [x] |
+| README | Names the stack (Rust) and explains how to run it locally. | [x] |
 | Stack | "Rust", entered in the submission form. | [ ] |
-| Demo video | **3 minutes or less**, screen recording only, all five capabilities (and any extensions) running. Hosted anywhere (YouTube, Vimeo, Loom...), link sent. | [ ] |
-| Decision log | `.worklog/README.md`: main decisions and why, using the template, **under 200 lines**. Delete the example block. | [ ] |
-| Agent files | Agent config as it lives in the repo (`AGENTS.md`, `CLAUDE.md`, `.claude/`), plus session logs. **Strip paths, emails, account IDs.** Without session logs, the agentic engineering practice is not reviewed. | [ ] |
-| Git history | Untouched: no squash, rebase or force-push. Decision commits carry `Decision: Dn` trailers. | [ ] |
+| Demo video | **3 minutes or less**, screen recording only, all five capabilities (and any extensions) running. Hosted anywhere (YouTube, Vimeo, Loom...), link sent. | [x] (3:33; the organizers allowed a longer video) |
+| Decision log | `.worklog/README.md`: main decisions and why, using the template, **under 200 lines**. Delete the example block. | [x] |
+| Agent files | Agent config as it lives in the repo (`AGENTS.md`, `CLAUDE.md`, `.claude/`), plus session logs. **Strip paths, emails, account IDs.** Without session logs, the agentic engineering practice is not reviewed. | [x] |
+| Git history | Untouched: no squash, rebase or force-push. Decision commits carry `Decision: Dn` trailers. | [x] |
 
 ### Decision log linking (from the worklog template)
 
