@@ -37,8 +37,9 @@ None. All five capabilities and both extensions work in the rehearsal. Two behav
    Ctrl+C, or close the tab, and keep using 3000.
 7. **Browser.** One window at 1280 by 800, zoom 110%, light theme, bookmarks bar hidden. Open two tabs:
    `http://127.0.0.1:3000/` and (after shot 2, once profile 1 exists) `http://127.0.0.1:3001/profiles/1`.
-8. **Editor tab** with `src/advisor.rs` open at line 91 (`AdvisorError`), font size 16 or larger, so lines 91 to
-   148 (the enum and the `PathAdvisor` trait) fit on one screen with a short scroll.
+8. **Editor tab** with `src/advisor.rs` open at line 90 (the doc comment of `AdvisorError`, which starts at line
+   93), font size 16 or larger. Lines 90 to 153 hold the enum and the `PathAdvisor` trait (line 135); show them
+   with a short scroll.
 9. **Notifications off** (Windows: Focus, or Do not disturb), and close chat and mail apps.
 10. **Dry run once** on a throwaway database, then repeat steps 2, 3, 5 and 6 for the take.
 
