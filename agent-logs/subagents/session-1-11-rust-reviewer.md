@@ -2,7 +2,7 @@
 
 ### User
 
-Review the uncommitted changes in ~\Desktop\proxify\skillpath-rs (`git status --short`, `git diff`; untracked new files include src/domain/path/reorder.rs, src/advisor/review.rs, src/advisor/llm/review.rs, src/advisor/llm/reply.rs, src/http/views/review.rs, tests/review_api.rs).
+Review the uncommitted changes in <repo> (`git status --short`, `git diff`; untracked new files include src/domain/path/reorder.rs, src/advisor/review.rs, src/advisor/llm/review.rs, src/advisor/llm/reply.rs, src/http/views/review.rs, tests/review_api.rs).
 
 The change (decision D11, "Challenge the order"):
 - Pure `domain::path::StepMove::apply`: move one Todo step before another step, or last; reject moves that put a step before its graph ancestor on the path.
@@ -109,7 +109,7 @@ Command running in background with ID: bwv6m3z8o. Output is being written to: ~\
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\domain\\path\\reorder.rs"
+  "file_path": "<repo>\\src\\domain\\path\\reorder.rs"
 }
 ```
 
@@ -198,7 +198,7 @@ Command running in background with ID: bwv6m3z8o. Output is being written to: ~\
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\advisor\\review.rs"
+  "file_path": "<repo>\\src\\advisor\\review.rs"
 }
 ```
 
@@ -291,7 +291,7 @@ Command running in background with ID: bwv6m3z8o. Output is being written to: ~\
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\advisor\\llm\\review.rs"
+  "file_path": "<repo>\\src\\advisor\\llm\\review.rs"
 }
 ```
 
@@ -379,7 +379,7 @@ Command running in background with ID: bwv6m3z8o. Output is being written to: ~\
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\advisor\\llm\\reply.rs"
+  "file_path": "<repo>\\src\\advisor\\llm\\reply.rs"
 }
 ```
 
@@ -668,7 +668,7 @@ index 93e9db6..2dfc3b8 100644
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\http\\views\\review.rs"
+  "file_path": "<repo>\\src\\http\\views\\review.rs"
 }
 ```
 
@@ -766,7 +766,7 @@ index 93e9db6..2dfc3b8 100644
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\tests\\review_api.rs"
+  "file_path": "<repo>\\tests\\review_api.rs"
 }
 ```
 
@@ -866,7 +866,7 @@ index 93e9db6..2dfc3b8 100644
 ```
 {
   "pattern": "fn save_plan|fn latest_in|fn latest\\b|fn plan_and_save|fn latest_path|fn find_profile|fn page_of|fn report_of",
-  "path": "~\\Desktop\\proxify\\skillpath-rs\\src",
+  "path": "<repo>\\src",
   "output_mode": "content"
 }
 ```
@@ -888,7 +888,7 @@ src\store\paths.rs:164:pub async fn save_plan(
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\http\\flow.rs",
+  "file_path": "<repo>\\src\\http\\flow.rs",
   "offset": 40,
   "limit": 360
 }
@@ -982,7 +982,7 @@ src\store\paths.rs:164:pub async fn save_plan(
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\store\\paths.rs",
+  "file_path": "<repo>\\src\\store\\paths.rs",
   "offset": 120,
   "limit": 90
 }
@@ -1422,7 +1422,7 @@ src/http/views/path.rs:72:        } @else if to_do >= 2 {
 
 ````
 {
-  "message": "## Review of D11 \"Challenge the order\" (uncommitted change)\n\nGates: `cargo clippy --all-targets -- -D warnings` and `cargo test` both pass with `CARGO_TARGET_DIR=target/gate` (133 lib tests and all integration suites). I found no non-test `unwrap`/`expect`/indexing, no em or en dashes, and every file is under 400 non-test lines (`src/http/flow.rs` is the closest at 381). I edited nothing and ran no git writes.\n\n### High\n\n**1. Claude can propose a move that changes nothing, and the code accepts it.**\n- Where: `~\\Desktop\\proxify\\skillpath-rs\\src\\advisor\\review.rs:102-113`, `~\\Desktop\\proxify\\skillpath-rs\\src\\domain\\path\\reorder.rs:69-71`\n- What's wrong: `Review::checked` runs `step_move.apply(..)?` and throws the result away. A \"move\" verdict therefore passes the check when:\n  - the step is already last and `place_before` is null, or\n  - it is already right before `place_before`, or\n  - `skill_id == place_before`.\n- Effect: the UI shows \"Move Redis before SQL\" next to an argument for change, and clicking it does nothing (200 Unchanged, or a silent redirect on the page route). The LLM output check is a scored item.\n- Fix: keep the result and reject a no-op:\n  ```rust\n  let moved = step_move.apply(request.graph, request.path)?;\n  if moved.iter().map(|s| s.skill.id).eq(request.path.steps.iter().map(|s| s.skill.id)) { return Err(ReviewViolation::NoChange); }\n  ```\n  Add `#[error(\"it proposed a move that changes nothing\")] NoChange` and a mock-API test for it.\n\n### Medium\n\n**2. An accepted move is lost on the next rule replan, and nothing tells the user.**\n- Where: `~\\Desktop\\proxify\\skillpath-rs\\src\\domain\\path\\plan.rs:26-28` (via `flow::finish_gap_change` and `plan_and_save`)\n- What's wrong: `rule_plan` ignores the previous path. Any later replan by the rules puts the steps back in plain prerequisite order. That covers no key, any LLM failure, the gap-race redo and every rules-produced path. So: move, then add a skill to the gap, and the move is gone in the new version. With an LLM path, keeping the move is only a prompt hint.\n- Fix: `prerequisite_order` already keeps input order where the graph allows. Feed it the gap sorted by the previous path's positions, for example `skills.sort_by_key(|s| prev_pos.get(&s.id).copied().unwrap_or(usize::MAX))`, passing `request.previous` into `RuleAdvisor::plan`. Otherwise, state the limitation in README and D11.\n\n**3. A step can move before a done or skipped step.**\n- Where: `~\\Desktop\\proxify\\skillpath-rs\\src\\domain\\path\\reorder.rs:73-79`\n- What's wrong: only the moving step must be Todo. `{\"skill_id\": REDIS, \"before\": DOCKER}`, with Docker done, is accepted and reorders history. Claude can propose it too. This contradicts the module doc (\"done and skipped steps are history\").\n- Fix: after finding `to`, also check the target: `if path.steps.iter().find(|s| s.skill.id == be
+  "message": "## Review of D11 \"Challenge the order\" (uncommitted change)\n\nGates: `cargo clippy --all-targets -- -D warnings` and `cargo test` both pass with `CARGO_TARGET_DIR=target/gate` (133 lib tests and all integration suites). I found no non-test `unwrap`/`expect`/indexing, no em or en dashes, and every file is under 400 non-test lines (`src/http/flow.rs` is the closest at 381). I edited nothing and ran no git writes.\n\n### High\n\n**1. Claude can propose a move that changes nothing, and the code accepts it.**\n- Where: `<repo>\\src\\advisor\\review.rs:102-113`, `<repo>\\src\\domain\\path\\reorder.rs:69-71`\n- What's wrong: `Review::checked` runs `step_move.apply(..)?` and throws the result away. A \"move\" verdict therefore passes the check when:\n  - the step is already last and `place_before` is null, or\n  - it is already right before `place_before`, or\n  - `skill_id == place_before`.\n- Effect: the UI shows \"Move Redis before SQL\" next to an argument for change, and clicking it does nothing (200 Unchanged, or a silent redirect on the page route). The LLM output check is a scored item.\n- Fix: keep the result and reject a no-op:\n  ```rust\n  let moved = step_move.apply(request.graph, request.path)?;\n  if moved.iter().map(|s| s.skill.id).eq(request.path.steps.iter().map(|s| s.skill.id)) { return Err(ReviewViolation::NoChange); }\n  ```\n  Add `#[error(\"it proposed a move that changes nothing\")] NoChange` and a mock-API test for it.\n\n### Medium\n\n**2. An accepted move is lost on the next rule replan, and nothing tells the user.**\n- Where: `<repo>\\src\\domain\\path\\plan.rs:26-28` (via `flow::finish_gap_change` and `plan_and_save`)\n- What's wrong: `rule_plan` ignores the previous path. Any later replan by the rules puts the steps back in plain prerequisite order. That covers no key, any LLM failure, the gap-race redo and every rules-produced path. So: move, then add a skill to the gap, and the move is gone in the new version. With an LLM path, keeping the move is only a prompt hint.\n- Fix: `prerequisite_order` already keeps input order where the graph allows. Feed it the gap sorted by the previous path's positions, for example `skills.sort_by_key(|s| prev_pos.get(&s.id).copied().unwrap_or(usize::MAX))`, passing `request.previous` into `RuleAdvisor::plan`. Otherwise, state the limitation in README and D11.\n\n**3. A step can move before a done or skipped step.**\n- Where: `<repo>\\src\\domain\\path\\reorder.rs:73-79`\n- What's wrong: only the moving step must be Todo. `{\"skill_id\": REDIS, \"before\": DOCKER}`, with Docker done, is accepted and reorders history. Claude can propose it too. This contradicts the module doc (\"done and skipped steps are history\").\n- Fix: after finding `to`, also check the target: `if path.steps.iter().find(|s| s.skill.id == be
 ... [5307 more characters not shown]
 ````
 

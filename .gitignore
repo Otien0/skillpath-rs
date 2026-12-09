@@ -25,6 +25,8 @@ rustc-ice-*.txt
 
 # Local secrets and data
 .env
+# Real names the session export replaces (scripts/export_sessions.py)
+scripts/scrub-names.txt
 .env.*
 !.env.example
 *.db

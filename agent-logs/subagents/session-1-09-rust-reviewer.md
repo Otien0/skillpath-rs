@@ -2,7 +2,7 @@
 
 ### User
 
-Review the uncommitted change in ~\Desktop\proxify\skillpath-rs (`git diff`; it is small). It does two things on top of commit 24b847d:
+Review the uncommitted change in <repo> (`git diff`; it is small). It does two things on top of commit 24b847d:
 1. src/advisor/llm.rs `transport()`: non-timeout reqwest errors are now retried once (same backoff/budget path as timeouts) unless `is_builder()` or `is_decode()`. Goal: retry dropped/refused/reset connections once. Check the classification is right for reqwest 0.13 (is a mid-request connection close reported as is_request/is_connect? is anything retried that shouldn't be, e.g. TLS/cert errors, redirect errors, body serialization errors?), and that the retry stays bounded by the 45 s budget and MIN_ATTEMPT.
 2. tests/common/claude.rs: new `Answer::Gated { arrived, release }` (tokio Notify) and a `Flaky` TCP front door that drops the first N connections then proxies with copy_bidirectional; new tests in tests/llm_advisor.rs (dropped once -> success, dropped twice -> Network) and tests/advisor_api.rs (gap changes while Claude is planning -> rules with GAP_CHANGED for the new gap). Check for flakiness (races, Notify permit semantics, Windows behavior, leaked tasks), and that the tests really prove what they claim. Note: both were mutation-checked (they fail when the retry or the gap check is removed).
 Also check docs/rule edits (.claude/rules/llm-rules.md, README failure table, docs/system-design.md, .worklog D9) are consistent with the code, and project rules (no em/en dashes, US English, worklog under 200 lines). Gate passes (fmt, clippy -D warnings, 164 tests). Do NOT edit files or run git writes. Report findings ranked by severity with file:line and fixes; say explicitly what is fine.
@@ -89,7 +89,7 @@ index f10f789..7d082f9 100644
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\advisor\\llm.rs"
+  "file_path": "<repo>\\src\\advisor\\llm.rs"
 }
 ```
 
@@ -496,7 +496,7 @@ async fn answer(State(mock): State<Mock>, headers: HeaderMap, Json(body): Json<V
 ```
 {
   "pattern": "GAP_CHANGED",
-  "path": "~\\Desktop\\proxify\\skillpath-rs\\src",
+  "path": "<repo>\\src",
   "output_mode": "content",
   "-C": 12
 }

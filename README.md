@@ -7,8 +7,6 @@ personal learning path. It finds the missing skills using the skill graph in [`s
 into steps with time estimates, tracks progress, and uses an LLM to refine the path, falling back to deterministic rules
 if the LLM call fails. Built for Proxify's "Go beyond your stack" hackathon.
 
-Demo video: TODO
-
 > **Status:** skill profiles (P1), gap analysis (P2), the learning path with progress tracking (P3), the Claude
 > advisor with its rule fallback (P4) and two extensions (P6) work end to end in the UI and the API, run live against
 > Claude and against a local mock of the Messages API for the failure paths. `TODO (Pn)` marks work planned for phase *n* in
@@ -69,7 +67,7 @@ $env:BIND_ADDR = "127.0.0.1:8080"; cargo run
 | `RUST_LOG` | `info` | yes (`tracing` filter, e.g. `info,skillpath=debug`) |
 | `DATABASE_URL` | `sqlite://skillpath.db?mode=rwc` | yes (`sqlite::memory:` for a throwaway database) |
 | `SKILLS_PATH` | `skills.json` | yes (an invalid graph stops startup with an error) |
-| `ANTHROPIC_API_KEY` | none | yes (turns the Claude advisor on; a blank value counts as unset) |
+| `ANTHROPIC_API_KEY` | none | yes (turns the Claude advisor on; a blank value counts as unset; a malformed one logs a warning and the rules plan) |
 | `SKILLPATH_FORCE_LLM_FAILURE` | none | yes, dev builds only: `timeout` or `bad_json` makes every LLM call fail (refused in release builds) |
 
 **No API key is needed.** Without one, the rule-based advisor plans every path and the badge says
@@ -204,6 +202,7 @@ What can go wrong, and what happens:
 | Failure | Retried? | Badge reason |
 |---|---|---|
 | No `ANTHROPIC_API_KEY` | no call made | `no ANTHROPIC_API_KEY set` |
+| Malformed `ANTHROPIC_API_KEY` (not a usable header value); startup warns without the value and goes on | no call made | `ANTHROPIC_API_KEY is not valid` |
 | Attempt over 20 s, or HTTP 408 | once | `Claude timed out` |
 | HTTP 429 | once, after `retry-after` if it fits the budget | `Claude is rate-limiting requests` |
 | HTTP 5xx (including 529 overloaded) | once, unless `x-should-retry: false` | `Claude answered HTTP 500 Internal Server Error` |
@@ -298,8 +297,10 @@ prove profiles survive a restart.
   `rust-reviewer` and web-fetch run): every user message, agent reply, tool call and result, and hook block.
   [`scripts/export_sessions.py`](scripts/export_sessions.py) writes it from the raw transcripts with
   `python scripts/export_sessions.py`. It keeps the conversation and drops account, organization, credential and
-  cost records, images and hidden reasoning. In the text it replaces API keys, home paths, email addresses, ids,
-  dates and clock times, and truncates long tool output.
+  cost records, images and hidden reasoning. In the text it replaces API keys, the repo's local path (as `<repo>`,
+  in any slash style or escaping), home paths, email addresses, ids, dates and clock times, and truncates long tool
+  output. Real names (such as a test profile's) become "Demo Dev": list them one per line in
+  `scripts/scrub-names.txt`, which is git-ignored so the names stay off the repo.
 
 ## License
 

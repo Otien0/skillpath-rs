@@ -2,7 +2,7 @@
 
 ### User
 
-Review the uncommitted diff in ~\Desktop\proxify\skillpath-rs (run `git diff` there; build with `export PATH="$HOME/.cargo/bin:$PATH"; export CARGO_TARGET_DIR=target/gate`). Do not edit files.
+Review the uncommitted diff in <repo> (run `git diff` there; build with `export PATH="$HOME/.cargo/bin:$PATH"; export CARGO_TARGET_DIR=target/gate`). Do not edit files.
 
 Context: a live run showed that when Claude failed on a replan (a `refusal` stop), `FallbackAdvisor` saved the rules' plan, which replaced Claude's estimates and rationales with rule defaults for every step, even when the gap was unchanged (a rebuild returned 201 with a new version full of re-estimates). The fix:
 1. `src/domain/path/plan.rs`: new `rule_replan(graph, goal, gap, previous)` = `rule_plan` (pure rules baseline, previous order) but a step already on `previous` keeps its estimate, rationale and skip hint (via `PlannedStep::from(&PathStep)`). `rule_plan` itself stays the rules' own estimates because `llm/wire.rs` sends it to Claude as the `rule_minutes` baseline (carrying over there broke the deadband test).
@@ -107,7 +107,7 @@ Command running in background with ID: bib4ng2sg. Output is being written to: ~\
 ```
 {
   "pattern": "RuleAdvisor|redo_with_rules|rule_plan|rule_replan|next_version|fn anchor|\\.plan\\(",
-  "path": "~\\Desktop\\proxify\\skillpath-rs\\src",
+  "path": "<repo>\\src",
   "output_mode": "content"
 }
 ```
@@ -157,7 +157,7 @@ src\domain\path\plan.rs:235:        let first = rule_plan(&g, &p.goal
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\advisor.rs"
+  "file_path": "<repo>\\src\\advisor.rs"
 }
 ```
 
@@ -247,7 +247,7 @@ src\domain\path\plan.rs:235:        let first = rule_plan(&g, &p.goal
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\http\\flow.rs",
+  "file_path": "<repo>\\src\\http\\flow.rs",
   "offset": 280,
   "limit": 140
 }
@@ -332,7 +332,7 @@ src\domain\path\plan.rs:235:        let first = rule_plan(&g, &p.goal
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\domain\\path\\plan.rs",
+  "file_path": "<repo>\\src\\domain\\path\\plan.rs",
   "limit": 200
 }
 ```
@@ -416,7 +416,7 @@ src\domain\path\plan.rs:235:        let first = rule_plan(&g, &p.goal
 ```
 {
   "pattern": "pub\\(super\\) async fn|pub async fn",
-  "path": "~\\Desktop\\proxify\\skillpath-rs\\src\\http\\flow.rs",
+  "path": "<repo>\\src\\http\\flow.rs",
   "output_mode": "content"
 }
 ```
@@ -442,7 +442,7 @@ src\domain\path\plan.rs:235:        let first = rule_plan(&g, &p.goal
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\http\\flow.rs",
+  "file_path": "<repo>\\src\\http\\flow.rs",
   "limit": 280
 }
 ```
@@ -592,7 +592,7 @@ src/http/pages.rs:
 ```
 {
   "pattern": "Foundation|Added|Target",
-  "path": "~\\Desktop\\proxify\\skillpath-rs\\src\\domain\\gap.rs",
+  "path": "<repo>\\src\\domain\\gap.rs",
   "output_mode": "content",
   "head_limit": 40
 }
@@ -626,7 +626,7 @@ src/http/pages.rs:
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\domain\\gap.rs",
+  "file_path": "<repo>\\src\\domain\\gap.rs",
   "offset": 130,
   "limit": 105
 }
@@ -722,7 +722,7 @@ src/http/pages.rs:
 ```
 {
   "pattern": "anchor\\(|steady\\(|last_version",
-  "path": "~\\Desktop\\proxify\\skillpath-rs\\src\\advisor",
+  "path": "<repo>\\src\\advisor",
   "output_mode": "content",
   "-B": 2,
   "-A": 4
@@ -878,7 +878,7 @@ exit 1
 
 ```
 {
-  "message": "I reviewed the change in `~\\Desktop\\proxify\\skillpath-rs`. It fixes the reported bug, but it creates the same problem one step later, and it changes three behaviours you may not want.\n\n**Checks:** clippy (`--all-targets -D warnings`) is clean, `cargo fmt --check` passes, and `cargo test` passes (all suites, 0 failures). The diff has no em or en dashes. `plan.rs` stays well under 400 lines of non-test code, and no function nears 60 lines. `.worklog/README.md` is at 199 lines: it passes, but one more line breaks the under-200 rule.\n\n**Findings, most severe first**\n\n1. **High: a fallback version now carries Claude's steps, but `anchor()` still ignores it.**\n   - Where: `src/advisor.rs:50-56`, used at `src/advisor/llm.rs:204` and `src/advisor/llm/wire.rs:215`.\n   - `anchor()` filters on `produced_by == Advisor::Llm`. Its doc says a rule plan's estimates \"are the baseline every request already carries\", and that stops being true after this change.\n   - What happens:\n     - v1 is planned by Claude.\n     - The user adds Docker and Claude fails. v2 is a `Rules` version holding Claude's steps plus Docker.\n     - The next rebuild with Claude working gets `anchor() == None`. The prompt has no `previous` minutes and `steady` is skipped.\n     - Every step is re-estimated freely. That is the churn this change was meant to stop, one version later.\n   - `produced_by` can no longer tell you where a step came from. Fix: anchor on any previous version, and let `steady` skip steps that equal the rules' baseline, e.g. `pub fn anchor(&self) -> Option<&'a LearningPath> { self.previous }`. Then rework `a_rule_path_is_no_anchor_for_claude` so it only covers a pure-rules path. Also add a test for the sequence above: Llm, then a failed replan with a gap change, then Claude again, asserting `re_estimated == []`.\n\n2. **Medium: `next_version` now ignores the advisor in both directions, so a fallback badge can stick after Claude recovers.**\n   - Where: `src/domain/path.rs:266`.\n   - Today a Rules-then-Claude plan with identical steps is rare, because Claude's rationales differ from the rules' text. Once finding 1 is fixed, `steady` can rebuild every step exactly. The result is `None`, and the UI keeps showing \"Rules: Claude refused\" even though Claude just succeeded.\n   - Also, `Advisor::Rules { reason }` compares the reason too. The old check therefore saved a new version when the reason changed, and the new one does not. This is minor.\n   - Fix: only suppress a copy when the new plan is the fallback:\n     `if previous.is_some_and(|p| p.has_plan(&plan) && (p.produced_by == produced_by || !matches!(produced_by, Advisor::Llm)))`\n   - Then update the `by_other` assertion at `path.rs:363-364` so that Rules-to-Llm with the same steps does create v2.\n\n3. **Medium: rule-written rationales can now go stale, which is a regression when Claude is off.**\n   - Where: `src/domain/path/plan.rs:61-79`.\n   - `rationale()` (`plan.r
+  "message": "I reviewed the change in `<repo>`. It fixes the reported bug, but it creates the same problem one step later, and it changes three behaviours you may not want.\n\n**Checks:** clippy (`--all-targets -D warnings`) is clean, `cargo fmt --check` passes, and `cargo test` passes (all suites, 0 failures). The diff has no em or en dashes. `plan.rs` stays well under 400 lines of non-test code, and no function nears 60 lines. `.worklog/README.md` is at 199 lines: it passes, but one more line breaks the under-200 rule.\n\n**Findings, most severe first**\n\n1. **High: a fallback version now carries Claude's steps, but `anchor()` still ignores it.**\n   - Where: `src/advisor.rs:50-56`, used at `src/advisor/llm.rs:204` and `src/advisor/llm/wire.rs:215`.\n   - `anchor()` filters on `produced_by == Advisor::Llm`. Its doc says a rule plan's estimates \"are the baseline every request already carries\", and that stops being true after this change.\n   - What happens:\n     - v1 is planned by Claude.\n     - The user adds Docker and Claude fails. v2 is a `Rules` version holding Claude's steps plus Docker.\n     - The next rebuild with Claude working gets `anchor() == None`. The prompt has no `previous` minutes and `steady` is skipped.\n     - Every step is re-estimated freely. That is the churn this change was meant to stop, one version later.\n   - `produced_by` can no longer tell you where a step came from. Fix: anchor on any previous version, and let `steady` skip steps that equal the rules' baseline, e.g. `pub fn anchor(&self) -> Option<&'a LearningPath> { self.previous }`. Then rework `a_rule_path_is_no_anchor_for_claude` so it only covers a pure-rules path. Also add a test for the sequence above: Llm, then a failed replan with a gap change, then Claude again, asserting `re_estimated == []`.\n\n2. **Medium: `next_version` now ignores the advisor in both directions, so a fallback badge can stick after Claude recovers.**\n   - Where: `src/domain/path.rs:266`.\n   - Today a Rules-then-Claude plan with identical steps is rare, because Claude's rationales differ from the rules' text. Once finding 1 is fixed, `steady` can rebuild every step exactly. The result is `None`, and the UI keeps showing \"Rules: Claude refused\" even though Claude just succeeded.\n   - Also, `Advisor::Rules { reason }` compares the reason too. The old check therefore saved a new version when the reason changed, and the new one does not. This is minor.\n   - Fix: only suppress a copy when the new plan is the fallback:\n     `if previous.is_some_and(|p| p.has_plan(&plan) && (p.produced_by == produced_by || !matches!(produced_by, Advisor::Llm)))`\n   - Then update the `by_other` assertion at `path.rs:363-364` so that Rules-to-Llm with the same steps does create v2.\n\n3. **Medium: rule-written rationales can now go stale, which is a regression when Claude is off.**\n   - Where: `src/domain/path/plan.rs:61-79`.\n   - `rationale()` (`plan.r
 ... [3248 more characters not shown]
 ```
 

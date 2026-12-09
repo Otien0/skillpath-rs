@@ -10,8 +10,14 @@ tool call and its result (long ones truncated), hook blocks and context summarie
 
 It drops every metadata record (account, organization, credential, cost, request
 routing, IDE state), images and hidden reasoning. In the text it keeps, it replaces API
-keys, home directory paths, email addresses, UUIDs, request and message ids, dates and
-clock times, and turns em and en dashes into plain ones (the repo's writing rules).
+keys, this repo's path (as <repo>, in any slash style or escaping), home directory paths,
+email addresses, UUIDs, request and message ids, dates and clock times, and turns em and
+en dashes into plain ones (the repo's writing rules).
+
+Real names (of test profiles, for example) become "Demo Dev", and each word of a name
+alone becomes the matching word ("Demo" or "Dev"). List them one per line in
+scripts/scrub-names.txt, which is git-ignored so the names never reach the repo; a line
+"text => replacement" sets its own replacement (for an account handle, for example).
 """
 
 import json
@@ -22,6 +28,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 HOME = Path.home()
 TRUNCATE = 3000
+NAMES_FILE = REPO / "scripts" / "scrub-names.txt"
+STAND_IN_NAME = "Demo Dev"
 
 MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*"
 FILE_EXTENSIONS = {"md", "rs", "json", "toml", "py", "js", "ts", "txt", "sql", "yml", "yaml", "lock"}
@@ -33,10 +41,44 @@ def project_slug(path: Path) -> str:
     return re.sub(r"[:\\/]", "-", str(path))
 
 
+def private_names() -> list:
+    """(pattern, replacement) pairs for the lines of NAMES_FILE (blank lines and # comments
+    skipped). A line is a name, replaced by STAND_IN_NAME, or "text => replacement". The
+    whole name goes first; then each of its words alone, matched to the stand-in's words."""
+    if not NAMES_FILE.exists():
+        return []
+    rules = []
+    for line in NAMES_FILE.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, _, stand_in = (part.strip() for part in line.partition("=>"))
+        stand_in = stand_in or STAND_IN_NAME
+        words, stand_ins = name.split(), stand_in.split()
+        pairs = [(name, stand_in)]
+        if len(words) > 1:
+            pairs += zip(words, stand_ins) if len(words) == len(stand_ins) else ((word, stand_in) for word in words)
+        # No word boundary before the name: in escaped text it can follow a "\n".
+        rules += [(re.compile(r"(?i)" + re.escape(text) + r"(?![A-Za-z0-9])"), new) for text, new in pairs]
+    return rules
+
+
+def repo_pattern(user: str, sep: str) -> str:
+    """This repo's path after any spelling of the home folder, in any slash style."""
+    try:
+        parts = REPO.relative_to(HOME).parts
+        start = r"(?:(?:\b[a-z]:|/[a-z](?=/))" + sep + "Users" + sep + user + r"|/home/" + user + r"|~|\$HOME)"
+    except ValueError:
+        parts = REPO.parts[1:]
+        start = r"(?:\b[a-z]:|/[a-z](?=/))?"
+    return start + sep + sep.join(re.escape(part) for part in parts) + r"(?![A-Za-z0-9_-])"
+
+
 def scrubbers():
     """The replacements, in order. Keys go first, so no later rule can split one."""
     user = re.escape(HOME.name)
     sep = r"(?:\\\\|\\|/)+"
+    names = private_names()
     email = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+([A-Za-z]{2,})")
 
     def mask_email(match):
@@ -46,7 +88,9 @@ def scrubbers():
     return [
         (re.compile(r"sk-ant-[A-Za-z0-9_-]{8,}"), "<redacted-api-key>"),
         (re.compile(r"\b(?:ghp|gho|github_pat)_[A-Za-z0-9_]{16,}"), "<redacted-token>"),
+        *names,
         (re.compile(r"(?i)[a-z]--Users-" + user + r"[A-Za-z0-9_-]*"), "<project-folder>"),
+        (re.compile(r"(?i)" + repo_pattern(user, sep)), "<repo>"),
         (re.compile(r"(?i)(?:\b[a-z]:|/[a-z](?=/))" + sep + "Users" + sep + user + r"\b"), "~"),
         (re.compile(r"(?i)/home/" + user + r"\b"), "~"),
         (email, mask_email),

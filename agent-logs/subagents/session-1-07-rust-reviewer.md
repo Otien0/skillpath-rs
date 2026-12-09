@@ -2,7 +2,7 @@
 
 ### User
 
-Review the uncommitted P3 (learning path + progress check) changes in ~\Desktop\proxify\skillpath-rs for correctness, idiomatic Rust and the project rules in AGENTS.md and .claude/rules/*. Do NOT edit files and do NOT run git add/commit. Use `git diff` and `git status`. New files: src/domain/path.rs, src/domain/path/plan.rs, src/domain/path/diff.rs, src/domain/progress.rs, src/store/paths.rs, src/http/flow.rs (helpers moved out of src/http.rs plus path flows), src/http/views/path.rs, migrations/0003_paths_and_progress.sql, tests/path_api.rs. Changed: src/http/api.rs, src/http/pages.rs, src/http/views.rs, src/http/views/gap.rs, src/domain/profile.rs (Goal::target_names), tests/pages.rs, tests/common/mod.rs, src/store.rs, docs.
+Review the uncommitted P3 (learning path + progress check) changes in <repo> for correctness, idiomatic Rust and the project rules in AGENTS.md and .claude/rules/*. Do NOT edit files and do NOT run git add/commit. Use `git diff` and `git status`. New files: src/domain/path.rs, src/domain/path/plan.rs, src/domain/path/diff.rs, src/domain/progress.rs, src/store/paths.rs, src/http/flow.rs (helpers moved out of src/http.rs plus path flows), src/http/views/path.rs, migrations/0003_paths_and_progress.sql, tests/path_api.rs. Changed: src/http/api.rs, src/http/pages.rs, src/http/views.rs, src/http/views/gap.rs, src/domain/profile.rs (Goal::target_names), tests/pages.rs, tests/common/mod.rs, src/store.rs, docs.
 
 Design intent: rule_plan orders the gap with Kahn's algorithm (min-heap on gap index, ancestors first); estimates: 1200 min for a root or custom skill, 600 for a child, times 4/4, 3/4, 2/4 or 1/4 by current level, rounded up to 30; LearningPath::next_version returns None when the plan and advisor are unchanged, else version+1 with statuses carried over by skill; PathDiff moved = common steps outside one longest increasing subsequence of old positions; save_plan and set_status use BEGIN IMMEDIATE transactions; a gap change creates a new version only if a path already exists. In Git Bash prefix cargo with `export PATH="$HOME/.cargo/bin:$PATH"` and use -j 4. The gate passes (fmt, clippy -D warnings, 117 tests).
 
@@ -57,7 +57,7 @@ warning: in the working copy of 'src/http/views.rs', LF will be replaced by CRLF
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\domain\\path.rs"
+  "file_path": "<repo>\\src\\domain\\path.rs"
 }
 ```
 
@@ -174,7 +174,7 @@ warning: in the working copy of 'src/http/views.rs', LF will be replaced by CRLF
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\domain\\path\\plan.rs"
+  "file_path": "<repo>\\src\\domain\\path\\plan.rs"
 }
 ```
 
@@ -255,7 +255,7 @@ warning: in the working copy of 'src/http/views.rs', LF will be replaced by CRLF
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\domain\\path\\diff.rs"
+  "file_path": "<repo>\\src\\domain\\path\\diff.rs"
 }
 ```
 
@@ -349,7 +349,7 @@ warning: in the working copy of 'src/http/views.rs', LF will be replaced by CRLF
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\store\\paths.rs"
+  "file_path": "<repo>\\src\\store\\paths.rs"
 }
 ```
 
@@ -458,7 +458,7 @@ warning: in the working copy of 'src/http/views.rs', LF will be replaced by CRLF
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\http\\flow.rs"
+  "file_path": "<repo>\\src\\http\\flow.rs"
 }
 ```
 
@@ -553,7 +553,7 @@ warning: in the working copy of 'src/http/views.rs', LF will be replaced by CRLF
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\migrations\\0003_paths_and_progress.sql"
+  "file_path": "<repo>\\migrations\\0003_paths_and_progress.sql"
 }
 ```
 
@@ -607,7 +607,7 @@ warning: in the working copy of 'src/http/views.rs', LF will be replaced by CRLF
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\domain\\progress.rs"
+  "file_path": "<repo>\\src\\domain\\progress.rs"
 }
 ```
 
@@ -832,7 +832,7 @@ index aadac40..5786f9f 100644
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\http\\views\\path.rs"
+  "file_path": "<repo>\\src\\http\\views\\path.rs"
 }
 ```
 

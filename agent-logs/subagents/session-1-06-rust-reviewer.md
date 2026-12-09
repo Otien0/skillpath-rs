@@ -2,7 +2,7 @@
 
 ### User
 
-Review the uncommitted P2 (gap analysis) changes in ~\Desktop\proxify\skillpath-rs for idiomatic Rust, correctness and the project rules in AGENTS.md and .claude/rules/*. Do NOT edit files and do NOT run git add/commit. Use `git diff` and `git status` (new untracked files: src/domain/gap.rs, src/store/gaps.rs, src/http/views/gap.rs, migrations/0002_gap_overrides.sql, tests/gap_api.rs). Changed: src/domain/skill.rs (ancestors), src/domain/profile/value.rs (Level::COMPETENT), src/lib.rs (graph in AppState), src/http.rs (profile_with_gap, gap_of, find_profile helpers), src/http/api.rs, src/http/pages.rs, src/http/views.rs, tests/pages.rs, tests/common/mod.rs, src/store.rs.
+Review the uncommitted P2 (gap analysis) changes in <repo> for idiomatic Rust, correctness and the project rules in AGENTS.md and .claude/rules/*. Do NOT edit files and do NOT run git add/commit. Use `git diff` and `git status` (new untracked files: src/domain/gap.rs, src/store/gaps.rs, src/http/views/gap.rs, migrations/0002_gap_overrides.sql, tests/gap_api.rs). Changed: src/domain/skill.rs (ancestors), src/domain/profile/value.rs (Level::COMPETENT), src/lib.rs (graph in AppState), src/http.rs (profile_with_gap, gap_of, find_profile helpers), src/http/api.rs, src/http/pages.rs, src/http/views.rs, tests/pages.rs, tests/common/mod.rs, src/store.rs.
 
 Design intent: domain::gap::analyze is pure; targets pull in unknown graph ancestors root-first; known = level >= 3; overrides (add/remove, upsert per skill) applied after; adds come last sorted by name; remove of a non-gap skill is accepted and ignored by analyze. In Git Bash prefix cargo with `export PATH="$HOME/.cargo/bin:$PATH"` and use -j 4. The gate already passes (fmt, clippy -D warnings, 84 tests).
 
@@ -114,7 +114,7 @@ index be536e5..5252a17 100644
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\domain\\gap.rs"
+  "file_path": "<repo>\\src\\domain\\gap.rs"
 }
 ```
 
@@ -221,7 +221,7 @@ index be536e5..5252a17 100644
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\store\\gaps.rs"
+  "file_path": "<repo>\\src\\store\\gaps.rs"
 }
 ```
 
@@ -325,7 +325,7 @@ index be536e5..5252a17 100644
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\http\\views\\gap.rs"
+  "file_path": "<repo>\\src\\http\\views\\gap.rs"
 }
 ```
 
@@ -440,7 +440,7 @@ index be536e5..5252a17 100644
 ```
 {
   "pattern": "dedup|HashSet|seen|duplicate",
-  "path": "~\\Desktop\\proxify\\skillpath-rs\\src",
+  "path": "<repo>\\src",
   "output_mode": "content"
 }
 ```

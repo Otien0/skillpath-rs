@@ -2,7 +2,7 @@
 
 ### User
 
-Final pre-submission review of the WHOLE crate in ~\Desktop\proxify\skillpath-rs (not a diff: the tree is clean and committed). Do not edit files. Build/test with `export PATH="$HOME/.cargo/bin:$PATH"; export CARGO_TARGET_DIR=target/gate` (fmt, clippy -D warnings and 215 tests already pass; don't rerun unless you need to).
+Final pre-submission review of the WHOLE crate in <repo> (not a diff: the tree is clean and committed). Do not edit files. Build/test with `export PATH="$HOME/.cargo/bin:$PATH"; export CARGO_TARGET_DIR=target/gate` (fmt, clippy -D warnings and 215 tests already pass; don't rerun unless you need to).
 
 The judges score, in order: (1) the five capabilities work, (2) how idiomatic the Rust is, (3) how well the LLM agent feature works, including when an LLM call fails. Read AGENTS.md and .claude/rules/*.md for the house rules.
 

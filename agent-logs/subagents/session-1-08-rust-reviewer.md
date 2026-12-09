@@ -2,7 +2,7 @@
 
 ### User
 
-Review the uncommitted P4 change in ~\Desktop\proxify\skillpath-rs (run `git status` and `git diff`; new files: src/advisor.rs, src/advisor/{rules,fallback,llm}.rs, src/advisor/llm/{settings,wire}.rs, src/domain/path/check.rs, migrations/0004_step_skip_reason.sql, tests/llm_advisor.rs, tests/advisor_api.rs, tests/common/claude.rs). It adds the LLM path advisor: PathAdvisor trait (impl Future + Send), RuleAdvisor, LlmAdvisor (raw reqwest to the Claude Messages API with per-attempt timeout, total budget, one retry honoring retry-after / x-should-retry), FallbackAdvisor whose advise is infallible, a pure check_plan validator, a redacted ApiKey, a dev-only SKILLPATH_FORCE_LLM_FAILURE switch, and a flow change in src/http/flow.rs so the LLM call runs outside the SQLite write transaction (the save re-checks the gap inside the tx).
+Review the uncommitted P4 change in <repo> (run `git status` and `git diff`; new files: src/advisor.rs, src/advisor/{rules,fallback,llm}.rs, src/advisor/llm/{settings,wire}.rs, src/domain/path/check.rs, migrations/0004_step_skip_reason.sql, tests/llm_advisor.rs, tests/advisor_api.rs, tests/common/claude.rs). It adds the LLM path advisor: PathAdvisor trait (impl Future + Send), RuleAdvisor, LlmAdvisor (raw reqwest to the Claude Messages API with per-attempt timeout, total budget, one retry honoring retry-after / x-should-retry), FallbackAdvisor whose advise is infallible, a pure check_plan validator, a redacted ApiKey, a dev-only SKILLPATH_FORCE_LLM_FAILURE switch, and a flow change in src/http/flow.rs so the LLM call runs outside the SQLite write transaction (the save re-checks the gap inside the tx).
 
 Focus on: idiomatic Rust (error design, ownership, naming, trait use), correctness bugs in retry/timeout/budget logic and in check_plan, the transaction/consistency reasoning in flow.rs (finish_gap_change, plan_and_save), any way a request could still fail or hang because of the LLM, secret leakage (key in logs/Debug/errors), and project rules in AGENTS.md and .claude/rules/ (no em/en dashes, 400-line non-test limit, 60-line functions, domain purity, no unwrap outside tests). Gate already passes (fmt, clippy -D warnings, 163 tests). Do NOT edit files and do NOT run git add/commit. Report concrete findings ranked by severity with file:line and a suggested fix; say explicitly if something is fine.
 
@@ -208,7 +208,7 @@ index ced8246..d67b73d 100644
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\advisor\\llm.rs"
+  "file_path": "<repo>\\src\\advisor\\llm.rs"
 }
 ```
 
@@ -299,7 +299,7 @@ index ced8246..d67b73d 100644
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\advisor\\llm\\settings.rs"
+  "file_path": "<repo>\\src\\advisor\\llm\\settings.rs"
 }
 ```
 
@@ -398,7 +398,7 @@ index ced8246..d67b73d 100644
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\advisor\\llm\\wire.rs"
+  "file_path": "<repo>\\src\\advisor\\llm\\wire.rs"
 }
 ```
 
@@ -475,7 +475,7 @@ index ced8246..d67b73d 100644
 
 ```
 {
-  "file_path": "~\\Desktop\\proxify\\skillpath-rs\\src\\domain\\path\\check.rs"
+  "file_path": "<repo>\\src\\domain\\path\\check.rs"
 }
 ```
 
@@ -689,7 +689,7 @@ tests/common/claude.rs:74:            attempt_timeout: Duration::from_millis(500
 
 ````
 {
-  "message": "I found no blocking bugs in the P4 change. The retry, timeout and budget logic is correct, `check_plan` is correct, and no request can fail or hang because of the LLM. The issues below are ranked by severity. I did not run the gate again because you said it passes, and I edited no files and ran no git writes.\n\n**Medium**\n\n1. **Live API contract is not covered by any test.** `~\\Desktop\\proxify\\skillpath-rs\\src\\advisor\\llm.rs:24-26` sends `API_VERSION = \"<date>\"` and `anthropic-beta: server-side-fallback-<date>`. `~\\Desktop\\proxify\\skillpath-rs\\src\\advisor\\llm\\wire.rs:54-59` sends `output_config` and `\"fallbacks\": \"default\"`. Every test talks to `MockClaude`, so nothing checks that the real API accepts these values.\n   - If the API rejects any of them with a 400, every call quietly falls back to the rules. The only sign would be a \"Claude answered HTTP 400\" badge.\n   - Fix: make one live call with a real key before recording the demo. Drop the beta header and `fallbacks` field unless you have confirmed they are needed.\n\n2. **4xx error bodies are thrown away.** At `~\\Desktop\\proxify\\skillpath-rs\\src\\advisor\\llm.rs:109-111` only the status and request id are logged. The useful diagnosis (`error.type` and `error.message`, for example \"invalid_request_error: unknown field ...\") is dropped. Anthropic error bodies don't echo the key, so they are safe to log at warn. Suggested fix:\n   ```rust\n   let detail = response.text().await.unwrap_or_default();\n   tracing::warn!(%status, request_id, detail = %detail.chars().take(500).collect::<String>(), \"Claude answered with an error\");\n   ```\n   Read the headers first, because `text()` consumes the response.\n\n3. **The path can go stale after a gap change.** In `~\\Desktop\\proxify\\skillpath-rs\\src\\http\\flow.rs:195-208`, `finish_gap_change` commits the gap and only then calls `plan_and_save`. Two things can leave the gap changed with the old path version still shown:\n   - The client disconnects during the LLM call, and axum drops the handler future.\n   - `plan_and_save` returns a store error. The user then gets a 500 for a change that did commit.\n\n   The module doc admits this (\"the next build ... catches it up\"). But a later gap change that leaves the gap unchanged (`after == *before`) does not catch it up; only a rebuild does.\n   - Cheap fix: on a store error after the commit, log it and return `Ok(after)` instead of an error.\n   - Stronger fix: store the gap the path was planned for (or a hash of it) on `paths`, and show a \"path out of date, rebuild\" hint when it differs.\n\n   It is also worth a sentence in D9 that cancellation is accepted.\n\n4. **No integration test covers the gap-changed race.** `redo_with_rules` is unit-tested at `~\\Desktop\\proxify\\skillpath-rs\\src\\advisor\\fallback.rs:177`, but no test checks that `plan_and_save` (`~\\D
+  "message": "I found no blocking bugs in the P4 change. The retry, timeout and budget logic is correct, `check_plan` is correct, and no request can fail or hang because of the LLM. The issues below are ranked by severity. I did not run the gate again because you said it passes, and I edited no files and ran no git writes.\n\n**Medium**\n\n1. **Live API contract is not covered by any test.** `<repo>\\src\\advisor\\llm.rs:24-26` sends `API_VERSION = \"<date>\"` and `anthropic-beta: server-side-fallback-<date>`. `<repo>\\src\\advisor\\llm\\wire.rs:54-59` sends `output_config` and `\"fallbacks\": \"default\"`. Every test talks to `MockClaude`, so nothing checks that the real API accepts these values.\n   - If the API rejects any of them with a 400, every call quietly falls back to the rules. The only sign would be a \"Claude answered HTTP 400\" badge.\n   - Fix: make one live call with a real key before recording the demo. Drop the beta header and `fallbacks` field unless you have confirmed they are needed.\n\n2. **4xx error bodies are thrown away.** At `<repo>\\src\\advisor\\llm.rs:109-111` only the status and request id are logged. The useful diagnosis (`error.type` and `error.message`, for example \"invalid_request_error: unknown field ...\") is dropped. Anthropic error bodies don't echo the key, so they are safe to log at warn. Suggested fix:\n   ```rust\n   let detail = response.text().await.unwrap_or_default();\n   tracing::warn!(%status, request_id, detail = %detail.chars().take(500).collect::<String>(), \"Claude answered with an error\");\n   ```\n   Read the headers first, because `text()` consumes the response.\n\n3. **The path can go stale after a gap change.** In `<repo>\\src\\http\\flow.rs:195-208`, `finish_gap_change` commits the gap and only then calls `plan_and_save`. Two things can leave the gap changed with the old path version still shown:\n   - The client disconnects during the LLM call, and axum drops the handler future.\n   - `plan_and_save` returns a store error. The user then gets a 500 for a change that did commit.\n\n   The module doc admits this (\"the next build ... catches it up\"). But a later gap change that leaves the gap unchanged (`after == *before`) does not catch it up; only a rebuild does.\n   - Cheap fix: on a store error after the commit, log it and return `Ok(after)` instead of an error.\n   - Stronger fix: store the gap the path was planned for (or a hash of it) on `paths`, and show a \"path out of date, rebuild\" hint when it differs.\n\n   It is also worth a sentence in D9 that cancellation is accepted.\n\n4. **No integration test covers the gap-changed race.** `redo_with_rules` is unit-tested at `<repo>\\src\\advisor\\fallback.rs:177`, but no test checks that `plan_and_save` (`~\\D
 ... [6855 more characters not shown]
 ````
 

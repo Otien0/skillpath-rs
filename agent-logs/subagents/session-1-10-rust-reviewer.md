@@ -2,7 +2,7 @@
 
 ### User
 
-Review the uncommitted P6 changes in ~\Desktop\proxify\skillpath-rs (run `git status --short` and `git diff`; new files are untracked: migrations/0005_study_sessions.sql, src/domain/path/steady.rs, src/domain/practice.rs, src/domain/practice/day.rs, src/http/views/today.rs, src/store/sessions.rs, tests/practice_api.rs).
+Review the uncommitted P6 changes in <repo> (run `git status --short` and `git diff`; new files are untracked: migrations/0005_study_sessions.sql, src/domain/path/steady.rs, src/domain/practice.rs, src/domain/practice/day.rs, src/http/views/today.rs, src/store/sessions.rs, tests/practice_api.rs).
 
 What changed (decision D10):
 1. Steady replans: `AdviceRequest` gained `previous: Option<&LearningPath>` plus `anchor()` (previous only when produced by the LLM). `llm/wire.rs` sends each step's previous position and minutes to Claude and the prompt asks it to keep them. After `check_plan`, `LlmAdvisor` applies pure `domain::path::steady`, a 25% deadband that puts back the old step (minutes, rationale, skip hint) when only noise changed. `http/flow.rs::plan_and_save` reads `store::paths::latest` before advising.
