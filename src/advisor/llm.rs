@@ -15,7 +15,7 @@ use serde::Serialize;
 use tokio::time::{Instant, sleep};
 
 pub use reply::StopReason;
-pub use settings::{ApiKey, ForcedFailure, InvalidApiKey, LlmSettings};
+pub use settings::{ApiKey, ApiKeySetting, ForcedFailure, InvalidApiKey, LlmSettings};
 
 use super::{Advice, AdviceRequest, AdvisorError, PathAdvisor, Review, ReviewRequest};
 use crate::domain::path::{self, Advisor};
@@ -71,14 +71,11 @@ impl LlmAdvisor {
                 tracing::info!("forced LLM failure: bad_json");
                 Ok(wire::TRUNCATED_REPLY.to_owned())
             }
-            None => {
-                let key = self
-                    .settings
-                    .api_key
-                    .as_ref()
-                    .ok_or(AdvisorError::MissingApiKey)?;
-                self.call(key, body).await
-            }
+            None => match &self.settings.api_key {
+                ApiKeySetting::Set(key) => self.call(key, body).await,
+                ApiKeySetting::Unset => Err(AdvisorError::MissingApiKey),
+                ApiKeySetting::Invalid => Err(AdvisorError::InvalidApiKey),
+            },
         }
     }
 

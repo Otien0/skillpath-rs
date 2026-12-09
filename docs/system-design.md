@@ -117,7 +117,7 @@ one transaction.
   never logged or stored. Prompts are not logged.
 - Demo: `SKILLPATH_FORCE_LLM_FAILURE=timeout|bad_json`, dev builds only (a release build refuses to start with it).
 - Tests: a stub per error variant for the fallback, and the real `LlmAdvisor` against a scripted local Messages API
-  (retry, budget, refusal, bad JSON, rule violations, no key, connections dropped before and during the reply,
+  (retry, budget, refusal, bad JSON, rule violations, no key or an invalid key, connections dropped before and during the reply,
   refused connections, forced failures), and
   an end-to-end race: the gap changes while Claude is planning, and the save falls back to the rules for the new gap.
 

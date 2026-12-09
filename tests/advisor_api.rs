@@ -12,7 +12,7 @@ use common::{
 use serde_json::{Value, json};
 use skillpath::{
     AppState,
-    advisor::{ForcedFailure, GAP_CHANGED, LlmSettings},
+    advisor::{ApiKeySetting, ForcedFailure, GAP_CHANGED, LlmSettings},
 };
 use std::{sync::Arc, time::Duration};
 use tokio::{sync::Notify, time::timeout};
@@ -72,20 +72,23 @@ async fn a_failing_claude_still_gives_a_path_with_the_reason() {
     assert_eq!(mock.hits(), 2, "one retry");
 }
 
+/// The forced failure switch, and a malformed key (which no longer stops startup, D12).
 #[tokio::test]
-async fn the_forced_failure_switch_shows_the_fallback() {
-    for (failure, reason) in [
-        (ForcedFailure::Timeout, "Claude timed out"),
+async fn forced_failures_and_a_malformed_key_show_the_fallback() {
+    let forced = |failure| LlmSettings {
+        force_failure: Some(failure),
+        ..LlmSettings::new(ApiKeySetting::Unset)
+    };
+    let malformed = LlmSettings::new(ApiKeySetting::from_raw(Some("sk-ant-bad\nkey")));
+    for (settings, reason) in [
+        (forced(ForcedFailure::Timeout), "Claude timed out"),
         (
-            ForcedFailure::BadJson,
+            forced(ForcedFailure::BadJson),
             "Claude's reply was not the expected JSON",
         ),
+        (malformed, "ANTHROPIC_API_KEY is not valid"),
     ] {
-        let app = app_with(LlmSettings {
-            force_failure: Some(failure),
-            ..LlmSettings::new(None)
-        })
-        .await;
+        let app = app_with(settings).await;
         let report = build(&app).await;
         assert_eq!(report["path"]["produced_by"]["reason"], reason);
 

@@ -1,12 +1,16 @@
 //! Startup configuration from the environment: the listen address, the database, the
 //! skill graph and the LLM settings. The API key is read here and nowhere else.
 
-use std::{env, net::SocketAddr, path::PathBuf};
+use std::{
+    env::{self, VarError},
+    net::SocketAddr,
+    path::PathBuf,
+};
 
 use thiserror::Error;
 
 use crate::{
-    advisor::{ApiKey, InvalidApiKey, LlmSettings},
+    advisor::{ApiKeySetting, LlmSettings},
     domain::skill::UnknownVariant,
 };
 
@@ -37,8 +41,6 @@ pub enum ConfigError {
         #[source]
         source: std::net::AddrParseError,
     },
-    #[error(transparent)]
-    InvalidApiKey(#[from] InvalidApiKey),
     #[error("{FORCE_LLM_FAILURE} is not valid")]
     InvalidForcedFailure(#[source] UnknownVariant),
     #[error("{FORCE_LLM_FAILURE} is a dev-only switch; it is refused in release builds")]
@@ -49,10 +51,11 @@ impl Config {
     /// Reads the configuration from the process environment (see the README's table).
     ///
     /// # Errors
-    /// Returns [`ConfigError`] if `BIND_ADDR`, `ANTHROPIC_API_KEY` or
-    /// `SKILLPATH_FORCE_LLM_FAILURE` is invalid, or the failure switch is set in a release build.
+    /// Returns [`ConfigError`] if `BIND_ADDR` or `SKILLPATH_FORCE_LLM_FAILURE` is invalid, or
+    /// the failure switch is set in a release build. An invalid `ANTHROPIC_API_KEY` is not an
+    /// error: it becomes [`ApiKeySetting::Invalid`], and the rules plan every path.
     pub fn from_env() -> Result<Self, ConfigError> {
-        Self::from_lookup(|key| env::var(key).ok())
+        Self::from_lookup(read_var)
     }
 
     /// Builds the config from any key lookup, which keeps tests free of
@@ -67,9 +70,7 @@ impl Config {
             })?;
 
         let present = |key| lookup(key).filter(|value: &String| !value.trim().is_empty());
-        let api_key = present("ANTHROPIC_API_KEY")
-            .map(|raw| ApiKey::new(&raw))
-            .transpose()?;
+        let api_key = ApiKeySetting::from_raw(lookup("ANTHROPIC_API_KEY").as_deref());
         let force_failure = present(FORCE_LLM_FAILURE)
             .map(|raw| raw.parse())
             .transpose()
@@ -91,6 +92,17 @@ impl Config {
     }
 }
 
+/// An environment variable, if set. A value that isn't valid Unicode is read lossily, so
+/// it still counts as set (and fails validation) rather than looking unset: a malformed
+/// `ANTHROPIC_API_KEY` then gets its own badge, and a bad `BIND_ADDR` its own error.
+fn read_var(key: &str) -> Option<String> {
+    match env::var(key) {
+        Ok(value) => Some(value),
+        Err(VarError::NotPresent) => None,
+        Err(VarError::NotUnicode(raw)) => Some(raw.to_string_lossy().into_owned()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,7 +118,7 @@ mod tests {
     fn the_llm_is_off_without_a_key_and_a_blank_key_counts_as_none() {
         let config = Config::from_lookup(|key| (key == "ANTHROPIC_API_KEY").then(|| " ".into()));
         let llm = config.unwrap().llm;
-        assert!(llm.api_key.is_none());
+        assert!(matches!(llm.api_key, ApiKeySetting::Unset));
         assert_eq!(llm.model, LlmSettings::MODEL);
         assert_eq!(llm.force_failure, None);
     }
@@ -116,8 +128,20 @@ mod tests {
         let config =
             Config::from_lookup(|key| (key == "ANTHROPIC_API_KEY").then(|| "sk-ant-hidden".into()))
                 .unwrap();
-        assert!(config.llm.api_key.is_some());
+        assert!(matches!(config.llm.api_key, ApiKeySetting::Set(_)));
         assert!(!format!("{config:?}").contains("hidden"));
+    }
+
+    #[test]
+    fn a_malformed_key_does_not_stop_startup() {
+        let config =
+            Config::from_lookup(|key| (key == "ANTHROPIC_API_KEY").then(|| "sk-ant-\u{0}x".into()))
+                .unwrap();
+        assert!(matches!(config.llm.api_key, ApiKeySetting::Invalid));
+        assert!(
+            !format!("{config:?}").contains("sk-ant"),
+            "the value is not kept"
+        );
     }
 
     #[test]

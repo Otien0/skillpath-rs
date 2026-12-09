@@ -22,15 +22,6 @@ Every decision must be traceable in your commits. Follow these three rules:
 
 Don't squash, rebase or force-push your history, because that removes the link between this log and your code.
 
-Check your links before you submit:
-
-```
-git log --grep="Decision: D4" --oneline
-git log --oneline -- .worklog/README.md
-```
-
-The first command should list the commits for that decision. The second should show this file growing over the five days, not appearing in one commit at the end.
-
 ## About your build
 
 | | |
@@ -194,6 +185,15 @@ The first command should list the commits for that decision. The second should s
 - **Commits:** `3940c4b`
 - **Looking back:** Claude often defends a sound order, which is honest; a poor order gets a move it can justify.
 
-## Anything else
+### D12. A malformed API key starts the app on the rules instead of stopping it
 
-Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.
+- **When:** day 5
+- **Area:** agent, configuration
+- **Context:** a set but malformed `ANTHROPIC_API_KEY` stopped startup, so one bad paste took the whole app down.
+- **Options considered:** stop startup (as before); treat it as unset, silently; start on the rules with its own reason.
+- **Choice:** `ApiKeySetting` (`Unset`, `Invalid`, `Set`) replaces `Option<ApiKey>`. Startup logs a warning without
+  the value, and every plan and review falls back with the badge `Rules: ANTHROPIC_API_KEY is not valid`.
+- **Why:** no LLM problem may stop the app, a bad key included; the enum never holds the bad value, and the badge says why.
+- **Agent's role:** the user asked for it; the agent designed the enum, added the tests and ran the app with a bad key.
+- **Commits:** added in a later change (a commit can't name its own hash).
+- **Looking back:** too new to judge; the live run showed the badge, and the log line carried no part of the key.

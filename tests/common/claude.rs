@@ -26,7 +26,7 @@ use axum::{
     routing::post,
 };
 use serde_json::{Value, json};
-use skillpath::advisor::{ApiKey, LlmSettings};
+use skillpath::advisor::{ApiKey, ApiKeySetting, LlmSettings};
 
 /// One scripted answer.
 pub enum Answer {
@@ -89,7 +89,7 @@ impl MockClaude {
             attempt_timeout: Duration::from_millis(500),
             budget: Duration::from_secs(5),
             backoff: Duration::from_millis(10),
-            ..LlmSettings::new(Some(ApiKey::new("sk-ant-test").unwrap()))
+            ..LlmSettings::new(ApiKeySetting::Set(ApiKey::new("sk-ant-test").unwrap()))
         }
     }
 

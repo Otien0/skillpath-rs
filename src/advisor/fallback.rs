@@ -52,9 +52,13 @@ impl<P: PathAdvisor> FallbackAdvisor<P> {
     }
 }
 
-/// Logs why the primary advisor failed: quietly when it is simply off (no key).
+/// Logs why the primary advisor failed: quietly when it is simply off (no usable key;
+/// startup already said so).
 fn log_failure(error: &AdvisorError, message: &'static str) {
-    if matches!(error, AdvisorError::MissingApiKey) {
+    if matches!(
+        error,
+        AdvisorError::MissingApiKey | AdvisorError::InvalidApiKey
+    ) {
         tracing::debug!(reason = %error, "LLM advisor off; using the rules");
     } else {
         tracing::warn!(reason = %error, detail = %causes(error), "{message}");
@@ -138,8 +142,9 @@ mod tests {
     }
 
     /// Every error variant that can be built without a network.
-    const FAILURES: [fn() -> AdvisorError; 7] = [
+    const FAILURES: [fn() -> AdvisorError; 8] = [
         || AdvisorError::MissingApiKey,
+        || AdvisorError::InvalidApiKey,
         || AdvisorError::Timeout,
         || AdvisorError::RateLimited,
         || AdvisorError::Http(reqwest::StatusCode::INTERNAL_SERVER_ERROR),

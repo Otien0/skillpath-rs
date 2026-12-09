@@ -13,7 +13,7 @@ use common::{
 use serde_json::{Value, json};
 use skillpath::{
     AppState,
-    advisor::{ForcedFailure, LlmSettings},
+    advisor::{ApiKeySetting, ForcedFailure, LlmSettings},
 };
 
 /// Graph ids from `skills.json`.
@@ -158,26 +158,37 @@ async fn a_review_that_breaks_the_order_leaves_the_rules_defending_it() {
     );
 }
 
-#[tokio::test]
-async fn every_failure_leaves_the_rules_defending_the_order() {
-    let cases: Vec<(LlmSettings, &str)> = vec![
-        (LlmSettings::new(None), "no ANTHROPIC_API_KEY set"),
+/// Settings under which Claude can't review, with the reason the badge gives.
+fn rule_review_cases() -> Vec<(LlmSettings, &'static str)> {
+    vec![
+        (
+            LlmSettings::new(ApiKeySetting::Unset),
+            "no ANTHROPIC_API_KEY set",
+        ),
+        (
+            LlmSettings::new(ApiKeySetting::Invalid),
+            "ANTHROPIC_API_KEY is not valid",
+        ),
         (
             LlmSettings {
                 force_failure: Some(ForcedFailure::BadJson),
-                ..LlmSettings::new(None)
+                ..LlmSettings::new(ApiKeySetting::Unset)
             },
             "Claude's reply was not the expected JSON",
         ),
         (
             LlmSettings {
                 force_failure: Some(ForcedFailure::Timeout),
-                ..LlmSettings::new(None)
+                ..LlmSettings::new(ApiKeySetting::Unset)
             },
             "Claude timed out",
         ),
-    ];
-    for (settings, reason) in cases {
+    ]
+}
+
+#[tokio::test]
+async fn every_failure_leaves_the_rules_defending_the_order() {
+    for (settings, reason) in rule_review_cases() {
         let app = app_with(settings).await;
         let review = ask_review(&app).await;
         assert_eq!(review["produced_by"]["reason"], reason);
@@ -225,7 +236,7 @@ async fn every_failure_leaves_the_rules_defending_the_order() {
 
 #[tokio::test]
 async fn a_review_needs_a_profile_with_a_path() {
-    let app = app_with(LlmSettings::new(None)).await;
+    let app = app_with(LlmSettings::new(ApiKeySetting::Unset)).await;
     let pathless = send(&app, post_json("/api/profiles", BEA)).await;
     assert_eq!(pathless.status, StatusCode::CREATED);
     for uri in ["/api/profiles/2/path/review", "/api/profiles/9/path/review"] {
@@ -269,7 +280,7 @@ async fn with_fewer_than_two_steps_to_do_claude_is_not_asked() {
 
 #[tokio::test]
 async fn moves_are_checked_like_any_input() {
-    let app = app_with(LlmSettings::new(None)).await;
+    let app = app_with(LlmSettings::new(ApiKeySetting::Unset)).await;
     let attempt = |body: String| {
         let app = app.clone();
         async move { send(&app, post_json("/api/profiles/1/path/moves", &body)).await }
@@ -315,7 +326,7 @@ async fn moves_are_checked_like_any_input() {
 
 #[tokio::test]
 async fn the_page_form_moves_or_refuses() {
-    let app = app_with(LlmSettings::new(None)).await;
+    let app = app_with(LlmSettings::new(ApiKeySetting::Unset)).await;
     let page = send(
         &app,
         post_form(

@@ -27,7 +27,7 @@ use thiserror::Error;
 pub use config::Config;
 pub use error::AppError;
 
-use advisor::{FallbackAdvisor, LlmAdvisor};
+use advisor::{ApiKeySetting, FallbackAdvisor, LlmAdvisor};
 use domain::{
     practice::Day,
     skill::{GraphError, SkillGraph},
@@ -96,12 +96,19 @@ impl AppState {
         tracing::info!(skills = graph.len(), "skill graph loaded");
 
         let llm = &config.llm;
-        match (&llm.force_failure, &llm.api_key) {
-            (Some(failure), _) => tracing::warn!(?failure, "LLM calls are forced to fail"),
-            (None, Some(_)) => tracing::info!(model = llm.model, "LLM advisor on"),
-            (None, None) => {
+        match &llm.api_key {
+            ApiKeySetting::Set(_) => tracing::info!(model = llm.model, "LLM advisor on"),
+            ApiKeySetting::Unset => {
                 tracing::info!("LLM advisor off (no ANTHROPIC_API_KEY); using the rules")
             }
+            // The value is not kept, so it can't reach the log.
+            ApiKeySetting::Invalid => tracing::warn!(
+                "ANTHROPIC_API_KEY is set but not valid (not a usable header value); \
+                 LLM advisor off, using the rules"
+            ),
+        }
+        if let Some(failure) = &llm.force_failure {
+            tracing::warn!(?failure, "LLM calls are forced to fail");
         }
         let advisor =
             FallbackAdvisor::new(LlmAdvisor::new(llm.clone()).map_err(InitError::HttpClient)?);

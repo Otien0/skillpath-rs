@@ -19,7 +19,9 @@ use reqwest::StatusCode;
 use thiserror::Error;
 
 pub use fallback::FallbackAdvisor;
-pub use llm::{ApiKey, ForcedFailure, InvalidApiKey, LlmAdvisor, LlmSettings, StopReason};
+pub use llm::{
+    ApiKey, ApiKeySetting, ForcedFailure, InvalidApiKey, LlmAdvisor, LlmSettings, StopReason,
+};
 pub use review::{
     MIN_STEPS_TO_REVIEW, Proposal, Review, ReviewRequest, ReviewViolation, worth_reviewing,
 };
@@ -91,6 +93,9 @@ impl Advice {
 pub enum AdvisorError {
     #[error("no ANTHROPIC_API_KEY set")]
     MissingApiKey,
+    /// The key was set but malformed; startup warned and went on (decision D12).
+    #[error("ANTHROPIC_API_KEY is not valid")]
+    InvalidApiKey,
     #[error("Claude timed out")]
     Timeout,
     #[error("could not reach Claude")]

@@ -16,7 +16,7 @@ pub struct ApiKey(HeaderValue);
 /// The key is blank or holds characters an HTTP header can't carry. The message never
 /// contains the key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-#[error("ANTHROPIC_API_KEY is not a usable key")]
+#[error("ANTHROPIC_API_KEY is not valid")]
 pub struct InvalidApiKey;
 
 impl ApiKey {
@@ -43,6 +43,29 @@ impl ApiKey {
 impl fmt::Debug for ApiKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("ApiKey(<redacted>)")
+    }
+}
+
+/// `ANTHROPIC_API_KEY` as read at startup. A key that is set but can't be used is a
+/// state of its own, not a startup error: the rules plan every path and the badge says why.
+#[derive(Debug, Clone)]
+pub enum ApiKeySetting {
+    /// Not set, or blank.
+    Unset,
+    /// Set, but not a value an HTTP header can carry. The value itself is not kept.
+    Invalid,
+    /// A usable key: the LLM advisor is on.
+    Set(ApiKey),
+}
+
+impl ApiKeySetting {
+    /// Reads a raw environment value; absent or blank is [`ApiKeySetting::Unset`].
+    #[must_use]
+    pub fn from_raw(raw: Option<&str>) -> Self {
+        match raw.map(str::trim).filter(|raw| !raw.is_empty()) {
+            None => Self::Unset,
+            Some(raw) => ApiKey::new(raw).map_or(Self::Invalid, Self::Set),
+        }
     }
 }
 
@@ -75,8 +98,9 @@ impl FromStr for ForcedFailure {
 /// Everything the LLM advisor needs. Safe to debug-print: the key is redacted.
 #[derive(Debug, Clone)]
 pub struct LlmSettings {
-    /// `None` turns the LLM off: every request falls back to the rules.
-    pub api_key: Option<ApiKey>,
+    /// Anything but [`ApiKeySetting::Set`] turns the LLM off: every request falls back
+    /// to the rules.
+    pub api_key: ApiKeySetting,
     pub endpoint: String,
     pub model: String,
     /// The longest one attempt may take, including reading the reply.
@@ -98,7 +122,7 @@ impl LlmSettings {
     pub const BACKOFF: Duration = Duration::from_secs(1);
 
     /// The production settings with `api_key` and no forced failure.
-    pub fn new(api_key: Option<ApiKey>) -> Self {
+    pub fn new(api_key: ApiKeySetting) -> Self {
         Self {
             api_key,
             endpoint: Self::ENDPOINT.to_owned(),
@@ -117,7 +141,9 @@ mod tests {
 
     #[test]
     fn debug_output_never_shows_the_key() {
-        let settings = LlmSettings::new(Some(ApiKey::new("sk-ant-secret-123").unwrap()));
+        let settings = LlmSettings::new(ApiKeySetting::Set(
+            ApiKey::new("sk-ant-secret-123").unwrap(),
+        ));
         let printed = format!("{settings:?}");
         assert!(!printed.contains("secret"), "{printed}");
         assert!(printed.contains("<redacted>"));
@@ -134,6 +160,28 @@ mod tests {
         assert_eq!(ApiKey::new("   ").unwrap_err(), InvalidApiKey);
         assert_eq!(ApiKey::new("bad\nkey").unwrap_err(), InvalidApiKey);
         assert!(ApiKey::new("  sk-ant-ok  ").is_ok());
+    }
+
+    #[test]
+    fn the_setting_tells_unset_invalid_and_set_apart() {
+        assert!(matches!(
+            ApiKeySetting::from_raw(None),
+            ApiKeySetting::Unset
+        ));
+        assert!(matches!(
+            ApiKeySetting::from_raw(Some("  ")),
+            ApiKeySetting::Unset
+        ));
+        let invalid = ApiKeySetting::from_raw(Some("sk-ant-bad\nkey"));
+        assert!(matches!(invalid, ApiKeySetting::Invalid));
+        assert!(
+            !format!("{invalid:?}").contains("bad"),
+            "the value is not kept"
+        );
+        assert!(matches!(
+            ApiKeySetting::from_raw(Some("sk-ant-ok")),
+            ApiKeySetting::Set(_)
+        ));
     }
 
     #[test]

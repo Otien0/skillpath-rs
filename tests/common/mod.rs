@@ -9,7 +9,10 @@ use axum::{
     http::{HeaderMap, Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
-use skillpath::{AppState, Config, advisor::LlmSettings};
+use skillpath::{
+    AppState, Config,
+    advisor::{ApiKeySetting, LlmSettings},
+};
 use tower::ServiceExt;
 
 pub const IN_MEMORY: &str = "sqlite::memory:";
@@ -20,7 +23,7 @@ pub fn config(database_url: &str) -> Config {
         database_url: database_url.to_owned(),
         skills_path: concat!(env!("CARGO_MANIFEST_DIR"), "/skills.json").into(),
         // No key: tests never reach the real API, whatever the environment holds.
-        llm: LlmSettings::new(None),
+        llm: LlmSettings::new(ApiKeySetting::Unset),
     }
 }
 

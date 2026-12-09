@@ -10,8 +10,8 @@ use reqwest::StatusCode;
 use serde_json::{Value, json};
 use skillpath::{
     advisor::{
-        AdviceRequest, AdvisorError, ForcedFailure, LlmAdvisor, LlmSettings, PathAdvisor,
-        StopReason,
+        AdviceRequest, AdvisorError, ApiKeySetting, ForcedFailure, LlmAdvisor, LlmSettings,
+        PathAdvisor, StopReason,
     },
     domain::{
         gap::{Gap, analyze},
@@ -309,16 +309,16 @@ async fn a_plan_that_breaks_the_rules_is_rejected_whole() {
 }
 
 #[tokio::test]
-async fn no_key_means_no_call() {
+async fn no_usable_key_means_no_call() {
     let mock = MockClaude::start([Answer::Plan]).await;
-    let settings = LlmSettings {
-        api_key: None,
-        ..mock.settings()
-    };
-    assert!(matches!(
-        advise(settings).await,
-        Err(AdvisorError::MissingApiKey)
-    ));
+    for (api_key, reason) in [
+        (ApiKeySetting::Unset, "no ANTHROPIC_API_KEY set"),
+        (ApiKeySetting::Invalid, "ANTHROPIC_API_KEY is not valid"),
+    ] {
+        let mut settings = mock.settings();
+        settings.api_key = api_key;
+        assert_eq!(advise(settings).await.unwrap_err().to_string(), reason);
+    }
     assert_eq!(mock.hits(), 0);
 }
 
