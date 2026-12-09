@@ -195,5 +195,5 @@ Don't squash, rebase or force-push your history, because that removes the link b
   the value, and every plan and review falls back with the badge `Rules: ANTHROPIC_API_KEY is not valid`.
 - **Why:** no LLM problem may stop the app, a bad key included; the enum never holds the bad value, and the badge says why.
 - **Agent's role:** the user asked for it; the agent designed the enum, added the tests and ran the app with a bad key.
-- **Commits:** added in a later change (a commit can't name its own hash).
+- **Commits:** `a8b07cd`
 - **Looking back:** too new to judge; the live run showed the badge, and the log line carried no part of the key.
