@@ -97,7 +97,8 @@ def scrubbers():
         (re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"), "<id>"),
         (re.compile(r"\b(?:req|msg|toolu)_[A-Za-z0-9]{10,}"), "<id>"),
         (re.compile(r"\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?"), "<time>"),
-        (re.compile(r"\b(?:19|20)\d{2}-\d{2}-\d{2}\b"), "<date>"),
+        # No closing \b: page text can run a date straight into the next word, such as "1-day streak".
+        (re.compile(r"\b(?:19|20)\d{2}-\d{2}-\d{2}"), "<date>"),
         (re.compile(r"\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]* " + MONTH + r" \d{1,2} \d{2}:\d{2}:\d{2} \d{4}"), "<time>"),
         (re.compile(r"\b" + MONTH + r" \d{1,2},? (?:19|20)\d{2}\b"), "<date>"),
         (re.compile(r"\b\d{1,2} " + MONTH + r",? (?:19|20)\d{2}\b"), "<date>"),
